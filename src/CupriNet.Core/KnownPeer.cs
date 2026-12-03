@@ -1,4 +1,5 @@
 using CupriNet.Abstractions;
+using CupriNet.Alembic;
 using CupriNet.Codex;
 using CupriNet.Marks;
 
@@ -44,7 +45,7 @@ public static class KnownPeerCodec
         if (!CupriMarks.Accepts(CupriMarks.KnownPeer, version))
             throw new CodexFormatException($"Unsupported KnownPeer version {version}.");
         var sealKey = r.ReadBytes().ToArray();
-        if (sealKey.Length is 0 or > 64)
+        if (sealKey.Length is 0 or > SealLimits.MaxPublicKeyBytes)
             throw new CodexFormatException("Invalid Seal public key length.");
         var beacons = BeaconCodec.Read(ref r, MaxBeacons);
         var lastSeen = (long)r.ReadUInt64();

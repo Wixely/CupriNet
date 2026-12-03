@@ -777,7 +777,7 @@ public sealed partial class CupriNode : IAsyncDisposable
     {
         var r = new Codex.CodexReader(claim);
         var personaPublicKey = r.ReadBytes().ToArray();
-        if (personaPublicKey.Length is 0 or > 64)
+        if (personaPublicKey.Length is 0 or > SealLimits.MaxPublicKeyBytes)
             throw new CupriNodeException("Malformed admission claim.");
         var tag = r.ReadByte();
         Investiture? investiture = tag switch

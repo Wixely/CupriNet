@@ -95,7 +95,7 @@ public static class DecreeCodec
         if (glyph.Length is 0 or > 64)
             throw new CodexFormatException("Invalid Glyph length.");
         var providerKey = r.ReadBytes().ToArray();
-        if (providerKey.Length is 0 or > 64)
+        if (providerKey.Length is 0 or > SealLimits.MaxPublicKeyBytes)
             throw new CodexFormatException("Invalid provider Seal public key length.");
         var endpoints = BeaconCodec.Read(ref r, MaxEndpoints);
         var expiresAt = (long)r.ReadUInt64();

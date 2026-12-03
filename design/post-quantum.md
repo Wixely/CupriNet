@@ -5,7 +5,10 @@ algorithm for confidentiality or authenticity. The classical suite stays alongsi
 The note lists every public-key use, says what the new suite breaks, and stages it in two phases. The handshake
 goes first.**
 
-> Status: Phase 1 is implemented (Conjunction v3). Phase 2 is a proposal. The current primitives are in
+> Status: Phase 1 is implemented (Conjunction v3). Of Phase 2, the pieces that change nothing on the wire are in:
+> the composite Seal and the SHA-384, HKDF-SHA-384 and PBKDF2 primitives exist in the suite, a Watchword can name
+> its hardener, and decoder limits come from one definition (`SealLimits`). Nothing signs with the composite Seal
+> yet. The rest of Phase 2 is a proposal. The current primitives are in
 > [spec/02-cryptography.md](../spec/02-cryptography.md), the handshake in
 > [spec/04-conjunction.md](../spec/04-conjunction.md), and versioning in [spec/05-versioning.md](../spec/05-versioning.md).
 

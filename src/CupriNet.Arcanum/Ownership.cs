@@ -168,14 +168,14 @@ public static class Ownership
         if (channelId.Length is 0 or > 64)
             throw new OwnershipException("Invalid channel id length.");
         var member = r.ReadBytes().ToArray();
-        if (member.Length is 0 or > 64)
+        if (member.Length is 0 or > SealLimits.MaxPublicKeyBytes)
             throw new OwnershipException("Invalid member Seal public key length.");
         var roles = (ArcanumRole)r.ReadUInt32();
         var notBefore = (long)r.ReadUInt64();
         var notAfter = (long)r.ReadUInt64();
         var serial = r.ReadUInt64();
         var issuer = r.ReadBytes().ToArray();
-        if (issuer.Length is 0 or > 64)
+        if (issuer.Length is 0 or > SealLimits.MaxPublicKeyBytes)
             throw new OwnershipException("Invalid issuer public key length.");
         var signature = r.ReadBytes().ToArray();
         return new Investiture

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using CupriNet.Alembic;
 using CupriNet.Codex;
 using CupriNet.Core;
 using CupriNet.Marks;
@@ -197,7 +198,7 @@ internal static class FerrymanProtocol
             candidates = ReadCandidates(ref r);
             rendezvousPublicKey = r.ReadBytes().ToArray();
             signature = r.ReadBytes().ToArray();
-            return rendezvousPublicKey.Length is > 0 and <= 64 && signature.Length is > 0 and <= 128;
+            return rendezvousPublicKey.Length is > 0 and <= SealLimits.MaxPublicKeyBytes && signature.Length is > 0 and <= SealLimits.MaxSignatureBytes;
         }
         catch (CodexFormatException) { return false; }
     }

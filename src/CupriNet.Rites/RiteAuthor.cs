@@ -55,7 +55,7 @@ public static class RiteAuthor
     private const string DomainPrefix = "cuprinet/rite/";
 
     /// <summary>Maximum accepted Seal public-key length (matches the checks elsewhere in the codebase).</summary>
-    public const int MaxSealPublicKey = 64;
+    public const int MaxSealPublicKey = SealLimits.MaxPublicKeyBytes;
 
     /// <summary>Signs <paramref name="content"/> for a rite <paramref name="domain"/>, returning the envelope.</summary>
     public static (byte[] PublicKey, byte[] Signature) Sign(
@@ -82,7 +82,7 @@ public static class RiteAuthor
             return !requireAuthor;
         if (publicKey is null || signature is null)
             return false;
-        if (publicKey.Length is 0 or > MaxSealPublicKey || signature.Length == 0)
+        if (publicKey.Length is 0 or > MaxSealPublicKey || signature.Length is 0 or > SealLimits.MaxSignatureBytes)
             return false;
         return suite.Verifier.Verify(Digest(domain, content), signature, publicKey);
     }
