@@ -65,11 +65,11 @@ public sealed record CupriNodeOptions
     public IWebRtcTransport? WebRtcTransport { get; init; }
 
     /// <summary>
-    /// Optional, separate browser coordination endpoint. It carries L1 Courier metadata and does not change
-    /// Shrine or channel dispatch on WebRtcTransport. The transport must be a different instance and socket.
-    /// Ignored in Tor-only mode. Advertise it explicitly with CupriNode.IntoneCourier.
+    /// Coordinate browser peers (the Courier): accept Courier sessions on this node's ordinary endpoints, the way
+    /// <see cref="EnableFerryman"/> accepts Ferryman ones. It carries L1 metadata only. Off by default, and ignored
+    /// in Tor-only mode. Advertise it explicitly with CupriNode.IntoneCourierLink.
     /// </summary>
-    public IWebRtcTransport? CourierWebRtcTransport { get; init; }
+    public bool EnableCourier { get; init; }
 
     public Courier.CourierBrokerOptions CourierOptions { get; init; } = new();
 

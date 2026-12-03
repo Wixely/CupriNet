@@ -133,7 +133,8 @@ public class CupriNodeTorTests
             Mode = ReachabilityMode.TorOnly,
             SecretStore = new DurableStore(),
             OnionTransport = fake,
-            CourierWebRtcTransport = courier,
+            WebRtcTransport = courier,
+            EnableCourier = true,
             ListenAddress = IPAddress.Any, // TorOnly must override this to loopback
         }, ct);
 

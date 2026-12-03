@@ -19,6 +19,7 @@ single **session-kind** byte:
 | 3 | Effigy | decoy session carrying cover traffic only ([09 §9.7](09-rites.md)) |
 | 4 | Pageant | decoy clique edge ([09 §9.7](09-rites.md)) |
 | 5 | Ferryman | hole-punch brokering ([11](11-traversal.md)) |
+| 6 | Courier | browser offer/answer brokering ([12](12-courier.md)) |
 
 The responder MUST close the Vessel if the first post-handshake frame is not on stream 6 or has an empty payload.
 

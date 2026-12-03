@@ -41,6 +41,9 @@ internal static class OverlayControl
     /// <summary>A Ferryman rendezvous session: the initiator reserves or requests a brokered hole punch (signaling only).</summary>
     public const byte KindFerryman = 5;
 
+    /// <summary>A Courier session: the initiator reserves or requests a brokered WebRTC offer/answer (signaling only).</summary>
+    public const byte KindCourier = Courier.CourierBroker.SessionKind;
+
     public const byte OpDivine = 1;
     public const byte OpPublish = 2;
     public const byte OpLookup = 3;

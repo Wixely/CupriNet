@@ -31,13 +31,16 @@ and advertisements. Browser Tor support is outside this version.
   `DataChannelVessel`. It belongs with the browser client, outside this repository. It must carry reliable,
   ordered data only, gather a finite description before sending, bound its queues and add no default discovery
   provider.
-- `CupriNodeOptions.CourierWebRtcTransport`: separate optional broker socket with the node's subnet fence.
+- `CupriNodeOptions.EnableCourier`: the node accepts Courier sessions on its ordinary endpoints, as a session
+  kind, the way it accepts Ferryman ones. There is no separate socket. On an endpoint that also hosts Shrines, a
+  Courier client names the node as its target, with the same blinded tag a Pilgrim names a Shrine by.
   `IntoneCourierLink` signs its purpose, static endpoint and explicit STUN list; ordinary links stay unchanged.
 - `StunDiscoveryServer`: optional native UDP Binding service, bounded and rate-limited, with no forwarding or
   CHANGE_REQUEST support. Separate from the authenticated ICE-lite endpoint.
 - Lodestar: opt-in Courier/STUN configuration, `courier.link` and a clearnet-only `/courier.json` advertisement.
 
-A broker connection reserves a handle or submits one offer. The requester pays Tribute before target lookup.
+A broker connection reserves a handle or submits one offer. Both pay Tribute: the target to hold a reservation,
+the requester before any target lookup.
 The broker assigns a random attempt ID; the target answers or refuses. Deadlines and connection, source,
 reservation and pending-attempt caps bound work. Disconnected requesters release their attempts; late answers
 leave the reservation intact. Keepalives occur every 20 seconds until the reservation closes.

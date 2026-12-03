@@ -85,6 +85,11 @@ The host:
 
 If the tag is **empty**, the host presents its first-hosted ("primary") Shrine.
 
+A host that coordinates browser peers ([12](12-courier.md)) also computes the tag for its **own node Sigil**, on its
+WebRTC entry point only. A caller whose tag matches it, and no Shrine, is not a Pilgrim: the host presents its node
+identity, and the caller then declares a session kind (07 §7.1). The host MUST compute this tag for every caller,
+so that asking for the node takes the same time as asking for a Shrine.
+
 The Pilgrim MUST then check that `SHA-256(host binding public key) == signet_sigil`. This check is what pins the
 Shrine: if any other key answers, the visit fails.
 

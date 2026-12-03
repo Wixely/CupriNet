@@ -74,8 +74,8 @@ and from repeated `--seed <link>` / `--seed=<link>` command‑line arguments.
 
 ### Browser-to-browser coordination
 
-Courier is disabled by default. Enable `EnableCourier` and forward `CourierPort` (UDP, default 43821).
-This uses a separate socket from the ordinary browser entry point. The node writes a signed,
+Courier is disabled by default. Enable `EnableCourier`; it needs `EnableWebRtc` as well, and no port of its own:
+a Courier session arrives on the node's ordinary endpoints, like a Ferryman one. The node writes a signed,
 purpose-bound advertisement to `courier.link` when `WriteSelfLink` is enabled. With `EnableWeb`,
 `GET /courier.json` returns `{ "link": "cuprinet://courier/..." }` on the clearnet HTTP face only.
 The link expires; refresh it before issuing invitations. Serve HTTP through your existing HTTPS proxy.
@@ -85,11 +85,10 @@ or enable `EnableStunDiscovery` and forward `StunPort` (UDP, default 3478). The 
 STUN Binding service and advertises it using `PublicHost`. Both services apply the subnet fence.
 STUN is address discovery only; it does not relay messages. TURN is unsupported.
 
-Environment settings are `CUPRINET_LODESTAR_EnableCourier`, `CUPRINET_LODESTAR_CourierPort`,
-`CUPRINET_LODESTAR_CourierStunServers__0`, `CUPRINET_LODESTAR_EnableStunDiscovery` and
-`CUPRINET_LODESTAR_StunPort`. Courier and STUN listeners and advertisements are suppressed in
+Environment settings are `CUPRINET_LODESTAR_EnableCourier`, `CUPRINET_LODESTAR_CourierStunServers__0`, `CUPRINET_LODESTAR_EnableStunDiscovery` and
+`CUPRINET_LODESTAR_StunPort`. Courier, the STUN listener and their advertisements are suppressed in
 `TorOnly` mode. Review the [metadata exposure and client consent](../../design/browser-peers.md)
-before enabling them on a public node. No running public service is updated by building this branch.
+before enabling them on a public node.
 
 ### Console (Windows or Ubuntu)
 

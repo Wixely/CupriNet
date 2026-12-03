@@ -37,7 +37,6 @@ services:
       # CUPRINET_LODESTAR_AdvertisedAddresses__1: "198.51.100.7:43820"
       CUPRINET_LODESTAR_EnableWeb: "true"
       # CUPRINET_LODESTAR_EnableCourier: "true"
-      # CUPRINET_LODESTAR_CourierPort: "43821"
       # CUPRINET_LODESTAR_EnableStunDiscovery: "true"
       # CUPRINET_LODESTAR_StunPort: "3478"
       # Browser WebRTC entry point is ON by default (UDP, same port as the overlay; published above). Tune or disable:

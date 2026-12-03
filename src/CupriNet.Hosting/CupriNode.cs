@@ -140,8 +140,7 @@ public sealed partial class CupriNode : IAsyncDisposable
         node.StartPortMapping();
         node.StartTor();
         node.StartWebRtc();
-        try { await node.StartCourierAsync().ConfigureAwait(false); }
-        catch { await node.DisposeAsync().ConfigureAwait(false); throw; }
+        node.StartCourier();
         node.StartAcceptDispatch();
         return node;
     }
@@ -421,6 +420,15 @@ public sealed partial class CupriNode : IAsyncDisposable
     /// path — rather than accepted from the TCP listener. On failure the Vessel is disposed.
     /// </summary>
     public async Task<PairedPeer> AcceptChannelOverVesselAsync(IVessel vessel, DateTimeOffset now, CancellationToken cancellationToken = default)
+        => await AcceptSessionOverVesselAsync(vessel, now, courier: false, cancellationToken).ConfigureAwait(false)
+           ?? throw new CupriNodeException("Expected a channel session over this vessel.");
+
+    /// <summary>
+    /// <see cref="AcceptChannelOverVesselAsync"/>, for an endpoint that may also be asked for a Courier session.
+    /// Returns the paired peer for a channel session, or null when the session was a Courier one and has been
+    /// handed to the broker.
+    /// </summary>
+    private async Task<PairedPeer?> AcceptSessionOverVesselAsync(IVessel vessel, DateTimeOffset now, bool courier, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(vessel);
         await EnsureAddressAllowedAsync(vessel).ConfigureAwait(false);
@@ -431,6 +439,11 @@ public sealed partial class CupriNode : IAsyncDisposable
                 await Toll.IssueAndVerifyAsync(vessel, _tollSecret, vessel.RemoteEndPoint, DateTimeOffset.UtcNow, timed.Token).ConfigureAwait(false);
             var conjunction = await NoiseConjunction.AcceptAsync(vessel, Identity, Network, Suite, timed.Token, policy: _options.ConjunctionPolicy).ConfigureAwait(false);
             var kind = await ReadSessionKindAsync(conjunction.Vessel, timed.Token).ConfigureAwait(false);
+            if (courier && kind == OverlayControl.KindCourier)
+            {
+                await ServeCourierAsync(conjunction.Vessel).ConfigureAwait(false);
+                return null;
+            }
             if (kind != OverlayControl.KindChannel)
                 throw new CupriNodeException("Expected a channel session over this vessel.");
             await LearnReflexiveAsync(conjunction.Vessel, conjunction.PeerSigil, initiator: false, cancellationToken).ConfigureAwait(false);
@@ -602,6 +615,13 @@ public sealed partial class CupriNode : IAsyncDisposable
                 try { await BindPageantEdgeAsync(served, peerSigil, cancellationToken).ConfigureAwait(false); }
                 finally { ReleaseControlSlot(peerSigil, budget); }
             }, cancellationToken);
+            return;
+        }
+
+        if (kind == OverlayControl.KindCourier)
+        {
+            // A Courier session (reserve/request a browser offer and answer). Served only when we opt in.
+            await ServeCourierAsync(conjunction.Vessel).ConfigureAwait(false);
             return;
         }
 
@@ -855,7 +875,6 @@ public sealed partial class CupriNode : IAsyncDisposable
         DisposeLan();
         await DisposeTorAsync().ConfigureAwait(false);
         await DisposeWebRtcAsync().ConfigureAwait(false);
-        await DisposeCourierAsync().ConfigureAwait(false);
         await DisposeOverlayAsync().ConfigureAwait(false);
         await DisposeShrineListenerAsync().ConfigureAwait(false);
         await _listener.DisposeAsync().ConfigureAwait(false);

@@ -39,8 +39,11 @@ public sealed class CourierClient : IAsyncDisposable
         {
             await Toll.SolveAsync(raw, timeout.Token).ConfigureAwait(false);
             var paired = await NoiseConjunction.InitiateAsync(raw, NodeIdentity.Generate(suite), network, suite,
-                expectedPeer: expectedBroker, cancellationToken: timeout.Token, policy: policy).ConfigureAwait(false);
+                expectedPeer: expectedBroker, cancellationToken: timeout.Token, target: expectedBroker, policy: policy).ConfigureAwait(false);
             noise = paired.Vessel;
+            // A Courier session is a session kind on the node's ordinary endpoint. Naming the broker as the target
+            // is what lets an endpoint that also hosts Shrines answer as the node rather than as one of them.
+            await noise.SendAsync(CourierProtocol.Stream, new[] { CourierBroker.SessionKind }, timeout.Token).ConfigureAwait(false);
             var hello = await CourierBroker.Receive(noise, timeout.Token).ConfigureAwait(false);
             if (hello.Verb != CourierVerb.Hello) throw new CodexFormatException("Expected Courier capabilities.");
             return new(noise, suite, hello.Difficulty);
@@ -60,7 +63,9 @@ public sealed class CourierClient : IAsyncDisposable
         var key = _suite.GenerateSeal();
         var handle = CourierProtocol.Handle(key.PublicKey);
         var signature = _suite.CreateSigner(key.PrivateKey).Sign(CourierProtocol.ReservationSubject(_vessel.HandshakeHash.Span, handle));
-        await CourierBroker.Send(_vessel, new(CourierVerb.Reserve, Handle: handle, Key: key.PublicKey, Signature: signature), cancellationToken).ConfigureAwait(false);
+        var subject = CourierProtocol.ReserveTributeSubject(_vessel.HandshakeHash.Span, handle);
+        var tribute = _difficulty == 0 ? [] : await Task.Run(() => Tribute.Solve(subject, _difficulty, cancellationToken), cancellationToken).ConfigureAwait(false);
+        await CourierBroker.Send(_vessel, new(CourierVerb.Reserve, Handle: handle, Key: key.PublicKey, Signature: signature, Tribute: tribute), cancellationToken).ConfigureAwait(false);
         var ack = await CourierBroker.Receive(_vessel, cancellationToken).ConfigureAwait(false);
         if (ack.Verb != CourierVerb.Reserved || ack.Status != CourierStatus.Ok)
             throw new InvalidOperationException("Courier reservation was refused.");

@@ -36,9 +36,16 @@ public sealed record CourierBrokerOptions
 /// Coordinates a finite offer/answer exchange. Each caller uses a throwaway Noise identity; the broker
 /// stores only live reservations and bounded connection metadata, and exposes no application-data relay.
 /// The host supplies the endpoint, address fence and lifetime. This class binds no sockets.
+///
+/// <para>A Courier session is a session kind, like a Ferryman one: after the Conjunction the caller declares
+/// <see cref="SessionKind"/>. A node that has already run the Conjunction and read that marker hands the vessel to
+/// <see cref="ServeAsync"/>; a host with only a raw transport uses <see cref="AcceptAsync"/>, which does both.</para>
 /// </summary>
 public sealed class CourierBroker
 {
+    /// <summary>The session-kind marker a caller sends, alone in one frame, right after the Conjunction.</summary>
+    public const byte SessionKind = 6;
+
     private readonly CourierBrokerOptions _options;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, int> _sources = new();
@@ -55,64 +62,123 @@ public sealed class CourierBroker
     public int ConnectionCount { get { lock (_gate) return _connections; } }
     public int ReservationCount { get { lock (_gate) return _reservations.Count; } }
 
-    /// <summary>Owns and closes the incoming vessel, including when admission or authentication fails.</summary>
+    /// <summary>
+    /// Serves a caller from a raw transport: admission, the Toll, the Conjunction and the session-kind marker, then
+    /// the exchange. Owns and closes the incoming vessel, including when admission or authentication fails.
+    /// </summary>
     public async Task AcceptAsync(IVessel incoming, NodeIdentity identity, Concordium network, ICryptoSuite suite,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(incoming);
         var source = Source(incoming.RemoteEndPoint);
-        var admitted = false;
+        // Admission comes before any Toll or handshake work.
+        if (!TryAdmit(source))
+        {
+            await incoming.DisposeAsync().ConfigureAwait(false);
+            return;
+        }
+
         NoiseVessel? noise = null;
         try
         {
-            lock (_gate)
-            {
-                if (_connections < _options.MaxConnections
-                    && _sources.GetValueOrDefault(source) < _options.MaxConnectionsPerAddress)
-                {
-                    _connections++;
-                    _sources[source] = _sources.GetValueOrDefault(source) + 1;
-                    admitted = true;
-                }
-            }
-            if (!admitted) return;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(_options.RequestTimeout);
             await Toll.IssueAndVerifyAsync(incoming, _tollSecret, incoming.RemoteEndPoint, DateTimeOffset.UtcNow, timeout.Token).ConfigureAwait(false);
             var paired = await NoiseConjunction.AcceptAsync(incoming, identity, network, suite, timeout.Token, _options.ConjunctionPolicy).ConfigureAwait(false);
             noise = paired.Vessel;
-            await Send(noise, new(CourierVerb.Hello, Difficulty: (byte)_options.RequiredTributeDifficulty), timeout.Token).ConfigureAwait(false);
-            var first = await Receive(noise, timeout.Token).ConfigureAwait(false);
-            if (first.Verb == CourierVerb.Reserve)
-                await Reserve(noise, first, suite, cancellationToken).ConfigureAwait(false);
-            else if (first.Verb == CourierVerb.Request)
-                await Request(noise, first, timeout.Token).ConfigureAwait(false);
-            else throw new CodexFormatException("Expected a Courier reservation or request.");
+            var kind = await noise.ReceiveAsync(timeout.Token).ConfigureAwait(false);
+            if (kind is not { StreamId: CourierProtocol.Stream, Payload: [SessionKind] })
+                throw new CodexFormatException("Expected a Courier session.");
+            await Exchange(noise, suite, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is OperationCanceledException or IOException or CodexFormatException
-            or Noise.NoiseException or NoiseConjunctionException or ConjunctionException or ObjectDisposedException)
+        catch (Exception ex) when (IsCallerFailure(ex))
         {
             // A failed caller owns no state after the finally block.
         }
         finally
         {
-            if (admitted)
-            {
-                lock (_gate)
-                {
-                    _connections--;
-                    if (--_sources[source] == 0) _sources.Remove(source);
-                }
-            }
+            Release(source);
             if (noise is not null) await noise.DisposeAsync().ConfigureAwait(false);
             else await incoming.DisposeAsync().ConfigureAwait(false);
         }
     }
 
+    /// <summary>
+    /// Serves a caller whose Conjunction is complete and whose session-kind marker has been read as
+    /// <see cref="SessionKind"/>. Owns and closes the vessel. The connection and per-source limits apply here, after
+    /// the handshake: whatever admitted the transport is the host's own Ward.
+    /// </summary>
+    public async Task ServeAsync(NoiseVessel vessel, ICryptoSuite suite, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(vessel);
+        var source = Source(vessel.RemoteEndPoint);
+        if (!TryAdmit(source))
+        {
+            await vessel.DisposeAsync().ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            await Exchange(vessel, suite, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (IsCallerFailure(ex))
+        {
+        }
+        finally
+        {
+            Release(source);
+            await vessel.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async Task Exchange(NoiseVessel noise, ICryptoSuite suite, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(_options.RequestTimeout);
+        await Send(noise, new(CourierVerb.Hello, Difficulty: (byte)_options.RequiredTributeDifficulty), timeout.Token).ConfigureAwait(false);
+        var first = await Receive(noise, timeout.Token).ConfigureAwait(false);
+        if (first.Verb == CourierVerb.Reserve)
+            await Reserve(noise, first, suite, cancellationToken).ConfigureAwait(false);
+        else if (first.Verb == CourierVerb.Request)
+            await Request(noise, first, timeout.Token).ConfigureAwait(false);
+        else throw new CodexFormatException("Expected a Courier reservation or request.");
+    }
+
+    private bool TryAdmit(string source)
+    {
+        lock (_gate)
+        {
+            if (_connections >= _options.MaxConnections
+                || _sources.GetValueOrDefault(source) >= _options.MaxConnectionsPerAddress)
+                return false;
+            _connections++;
+            _sources[source] = _sources.GetValueOrDefault(source) + 1;
+            return true;
+        }
+    }
+
+    private void Release(string source)
+    {
+        lock (_gate)
+        {
+            _connections--;
+            if (--_sources[source] == 0) _sources.Remove(source);
+        }
+    }
+
+    private static bool IsCallerFailure(Exception ex)
+        => ex is OperationCanceledException or IOException or CodexFormatException
+            or Noise.NoiseException or NoiseConjunctionException or ConjunctionException or ObjectDisposedException;
+
     private async Task Reserve(NoiseVessel vessel, CourierFrame frame, ICryptoSuite suite, CancellationToken ct)
     {
         var handle = frame.Handle!;
-        var valid = CryptographicOperations.FixedTimeEquals(CourierProtocol.Handle(frame.Key!), handle)
+        // Holding a slot costs work, as asking for one does: without it a few addresses could hold every reservation.
+        var paid = _options.RequiredTributeDifficulty == 0
+            || Tribute.Verify(CourierProtocol.ReserveTributeSubject(vessel.HandshakeHash.Span, handle), frame.Tribute!, _options.RequiredTributeDifficulty);
+        var valid = paid
+            && CryptographicOperations.FixedTimeEquals(CourierProtocol.Handle(frame.Key!), handle)
             && suite.Verifier.Verify(CourierProtocol.ReservationSubject(vessel.HandshakeHash.Span, handle), frame.Signature!, frame.Key!);
         var key = Convert.ToHexStringLower(handle);
         var reservation = new Reservation(vessel);

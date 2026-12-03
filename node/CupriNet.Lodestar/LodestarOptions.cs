@@ -161,9 +161,12 @@ public sealed class LodestarOptions
     /// listener on the same number). Set a stable, reachable port for a public node. 0 = an OS-assigned ephemeral port.</summary>
     public int? WebRtcPort { get; set; }
 
-    /// <summary>Opt in to browser peer coordination on a separate UDP endpoint. Ignored in Tor-only mode.</summary>
+    /// <summary>
+    /// Opt in to browser peer coordination (the Courier). Sessions arrive on the node's ordinary endpoints, and the
+    /// signed advertisement points at the WebRTC entry point, so <see cref="EnableWebRtc"/> must be on too. Ignored
+    /// in Tor-only mode.
+    /// </summary>
     public bool EnableCourier { get; set; }
-    public int CourierPort { get; set; } = 43821;
     /// <summary>Explicit STUN discovery providers to include in the signed Courier advertisement.</summary>
     public List<string> CourierStunServers { get; set; } = new();
     /// <summary>Serve bounded public STUN Binding responses, without peer forwarding. Off by default.</summary>

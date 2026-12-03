@@ -249,7 +249,16 @@ public sealed partial class CupriNode
     /// wrong site or by silence. Serves whatever this node currently hosts, so <see cref="HostShrine(Signet, IOracleHandler, bool)"/>
     /// governs it rather than the call site. On failure the vessel is disposed.
     /// </summary>
-    public async Task AcceptPilgrimageOverVesselAsync(IVessel vessel, CancellationToken cancellationToken = default)
+    public Task AcceptPilgrimageOverVesselAsync(IVessel vessel, CancellationToken cancellationToken = default)
+        => AcceptPilgrimageOverVesselAsync(vessel, nodeSessions: false, cancellationToken);
+
+    /// <summary>
+    /// As above. With <paramref name="nodeSessions"/>, the node's own identity can be asked for as well, by the same
+    /// blinded target a Shrine is asked for by. A caller that does so is not a Pilgrim: it gets the node's Seal and
+    /// must then declare a session kind, and the only kind served here is a Courier one. An empty target still means
+    /// the first Shrine, so nothing changes for a Pilgrim.
+    /// </summary>
+    private async Task AcceptPilgrimageOverVesselAsync(IVessel vessel, bool nodeSessions, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(vessel);
         if (_shrines.Count == 0)
@@ -259,6 +268,8 @@ public sealed partial class CupriNode
         RiteTransport.EnsureCarriesRiteFrames(vessel);
 
         HostedShrine? chosen = null;
+        var asNode = false;
+        byte kind = 0;
         NoiseConjunctionResult conjunction;
         try
         {
@@ -272,14 +283,32 @@ public sealed partial class CupriNode
                 (tag, handshakeHash) =>
                 {
                     chosen = ResolveShrine(tag, handshakeHash);
+                    // Derived and compared whether or not a Shrine matched, so asking for the node costs the same
+                    // as asking for a Shrine and timing tells a visitor nothing about which this endpoint holds.
+                    var mine = NoiseConjunction.ShrineTargetTag(Suite, handshakeHash, Identity.Sigil);
+                    var named = System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(mine, tag.Span);
+                    asNode = nodeSessions && _courierBroker is not null && named && chosen is null;
+                    if (asNode)
+                        return Identity;
                     return chosen is null ? null : NodeIdentity.FromSeal(chosen.Signet.Seal);
                 },
                 timed.Token, policy: _options.ConjunctionPolicy).ConfigureAwait(false);
+            if (asNode)
+                kind = await ReadSessionKindAsync(conjunction.Vessel, timed.Token).ConfigureAwait(false);
         }
         catch
         {
             await vessel.DisposeAsync().ConfigureAwait(false);
             throw;
+        }
+
+        if (asNode)
+        {
+            if (kind == OverlayControl.KindCourier)
+                await ServeCourierAsync(conjunction.Vessel).ConfigureAwait(false);
+            else
+                await conjunction.Vessel.DisposeAsync().ConfigureAwait(false);
+            return;
         }
 
         if (chosen is null)
@@ -293,7 +322,7 @@ public sealed partial class CupriNode
     }
 
     /// <summary>Serves one visit. A failed or refused visit drops its own connection and never affects the loop.</summary>
-    private async Task ServePilgrimAsync(IVessel vessel, CancellationToken cancellationToken)
+    private async Task ServePilgrimAsync(IVessel vessel, CancellationToken cancellationToken, bool nodeSessions = false)
     {
         var remote = vessel.RemoteEndPoint as IPEndPoint;
 
@@ -320,7 +349,7 @@ public sealed partial class CupriNode
 
         try
         {
-            await AcceptPilgrimageOverVesselAsync(vessel, cancellationToken).ConfigureAwait(false);
+            await AcceptPilgrimageOverVesselAsync(vessel, nodeSessions, cancellationToken).ConfigureAwait(false);
         }
         catch
         {

@@ -4,16 +4,23 @@ Status: draft. Implemented, with signed invitations. Reviewed 2026-12-03.
 
 ## Session boundary
 
-Courier is L1 metadata brokering. An explicitly selected Courier endpoint performs the existing mandatory Toll
-and Noise Conjunction, authenticating the public broker to a pinned Sigil. A client creates a throwaway identity
-for this connection. The broker does not join that client to the overlay or receive its direct-session identity.
-The transport is supplied as an `IVessel`; a browser client supplies a `DataChannelVessel`.
+Courier is L1 metadata brokering. It is a **session kind** ([07 §7.1](07-overlay.md)), like the Ferryman: a
+client connects to a node's ordinary endpoint (TCP, or the WebRTC entry point for a browser), performs the Toll
+and the Conjunction, and then declares kind **6** in one frame on stream 6. A node that does not coordinate
+closes the connection.
 
-A separate optional WebRTC listener keeps this endpoint distinct from Shrine dispatch. Its static parameters can
-be signed through `CupriNode.IntoneCourierLink`, which binds the Courier purpose and explicit STUN providers.
-Ordinary node and Shrine links do not advertise this endpoint.
+The client creates a throwaway identity for this connection and pins the broker's Sigil. It also names the broker
+as its **target**: the binding's target tag (10 §10.2.3) is computed over the broker's own Sigil. An endpoint that
+also hosts Shrines presents a Shrine to a caller with any other target, so this is what makes it answer as the
+node. An endpoint that hosts none ignores the tag. The broker does not join the client to the overlay or receive
+its direct-session identity. The transport is supplied as an `IVessel`; a browser client supplies a
+`DataChannelVessel`.
 
-All protocol frames use logical stream 6 inside Noise. Each is `[verb:u8][courier-version:u8][fields]`.
+A node's coordination can be advertised through `CupriNode.IntoneCourierLink`, which signs the Courier purpose,
+the WebRTC entry point and explicit STUN providers. Ordinary node and Shrine links do not say that a node
+coordinates.
+
+After the kind marker, all protocol frames use logical stream 6 inside Noise. Each is `[verb:u8][courier-version:u8][fields]`.
 CupriMark component `courier`, ordinal 1, governs acceptance. Codex lengths, integers and strings apply throughout.
 Decoders reject unknown versions, verbs, statuses, trailing data and frames larger than 8448 bytes.
 
@@ -22,7 +29,7 @@ Decoders reject unknown versions, verbs, statuses, trailing data and frames larg
 | Verb | Value | Direction | Fields |
 | --- | --- | --- | --- |
 | Hello | 1 | Broker to client | Tribute difficulty u8, at most 24 |
-| Reserve | 2 | Target to broker | handle bytes[32], rendezvous public key bytes[32], signature bytes[64] |
+| Reserve | 2 | Target to broker | handle bytes[32], rendezvous public key bytes[32], signature bytes[64], Tribute nonce bytes, at most 64 |
 | Reserved | 3 | Broker to target | status u8 |
 | Request | 4 | Requester to broker | handle bytes[32], encoded description bytes, Tribute nonce bytes, at most 64 |
 | Notify | 5 | Broker to target | random attempt bytes[16], encoded offer description bytes |
@@ -66,22 +73,27 @@ All hashes below are SHA-256. The rendezvous key is fresh for the target's reser
 
 - Handle: `hash(S("cuprinet/courier/handle/v1", rendezvousPublicKey, empty, empty))`.
 - Reservation signature: Ed25519 over `S("cuprinet/courier/reserve/v1", noiseHandshakeHash, handle, empty)`.
-- Tribute subject: `S("cuprinet/courier/request/v1", noiseHandshakeHash, handle, hash(encodedOfferDescription))`.
+- Reservation Tribute subject: `S("cuprinet/courier/reserve-tribute/v1", noiseHandshakeHash, handle, empty)`.
+- Request Tribute subject: `S("cuprinet/courier/request/v1", noiseHandshakeHash, handle, hash(encodedOfferDescription))`.
 
 The broker verifies ownership and session binding before accepting a reservation. One connection may own a
-handle at a time. Proofs copied from another Noise connection fail. Request Tribute uses the existing Tribute
-solver and verifier, bound to this requester connection, handle and offer.
+handle at a time. Proofs copied from another Noise connection fail. Both Tributes use the existing Tribute solver
+and verifier, at the difficulty in Hello. A reservation's is bound to the target's connection and handle; a
+request's to the requester's connection, the handle and the offer. A reservation that has not paid is answered
+`refused`: holding a slot costs work, as asking for one does.
 
 ## Wards and metadata
 
 Defaults: 128 connections, eight per source IPv4 address or IPv6 /64, 64 reservations, four pending attempts
 per reservation, difficulty 16, 30-second handshake/request budget and 90-second reservation idle timeout.
 An unknown source address shares one conservative bucket. Clients keep reservations alive every 20 seconds.
-These limits are configurable through `CourierBrokerOptions`; admission occurs before Toll or Noise work.
+These limits are configurable through `CourierBrokerOptions`. On a node they apply once the session kind is
+known, after the node's own admission of the connection; a broker given a raw transport applies them before any
+Toll or handshake work.
 
 The host remains responsible for transport-level allocation limits, subnet policy and endpoint lifetime.
-`CupriNode` applies its subnet fence before handing a vessel to the Courier and disables the endpoint in Tor-only
-mode. A custom host must apply equivalent policy explicitly. A deployment must not log raw descriptions,
+`CupriNode` applies its subnet fence before any handshake and refuses Courier sessions in Tor-only mode. On an
+endpoint that hosts Shrines, a Courier caller is subject to the Pilgrim limits (10 §10.2.1) as well. A custom host must apply equivalent policy explicitly. A deployment must not log raw descriptions,
 fingerprints, reservation handles or connection transcripts by default.
 
 The broker sees both callers' addresses, timing and negotiation parameters. Direct-session Sigils, Watchwords

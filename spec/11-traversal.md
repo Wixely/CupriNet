@@ -269,8 +269,9 @@ The browser's side (informative):
 Each DataChannel is one message-family Vessel (03 §3.2). Data is sent with PPID 53 (binary); the node ignores the
 PPID on receipt.
 
-If the node hosts any Shrine, every browser DataChannel is treated as a Pilgrimage (10 §10.2). Otherwise it is
-treated as a channel pairing.
+If the node hosts any Shrine, every browser DataChannel is treated as a Pilgrimage (10 §10.2), unless the caller
+names the node itself as its target, which a Courier client does ([12](12-courier.md)). Otherwise it is an ordinary
+session and declares its kind (07 §7.1): a channel pairing or a Courier session.
 
 > **Open (OI-11.10):** which beacon host a browser pairs with the block's UDP port is not defined. Beacon ports are
 > TCP ports, and the default Host beacon can be `127.0.0.1`. ICE credentials and the certificate change every time

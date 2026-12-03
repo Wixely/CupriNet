@@ -34,7 +34,7 @@ public sealed class LodestarService : BackgroundService
 
     // The concrete WebRTC transport (when EnableWebRtc), kept so its bound endpoint can be logged after startup.
     private CupriWebRtcTransport? _webRtc;
-    private CupriWebRtcTransport? _courier;
+    private bool _courier; // Courier sessions are accepted, and advertised over the WebRTC endpoint
     private StunDiscoveryServer? _stun;
     private string[] _courierDiscovery = [];
 
@@ -69,7 +69,6 @@ public sealed class LodestarService : BackgroundService
         catch (Exception ex)
         {
             if (_stun is not null) await _stun.DisposeAsync().ConfigureAwait(false);
-            if (_courier is not null) await _courier.DisposeAsync().ConfigureAwait(false);
             _log.LogCritical(ex, "Lodestar failed to start.");
             _lifetime.StopApplication();
             return;
@@ -162,8 +161,10 @@ public sealed class LodestarService : BackgroundService
             _log.LogInformation("WebRTC is ignored in onion-only mode (it is a clearnet UDP transport).");
         }
         _webRtc = webRtc;
-        if (!onionOnly && _options.EnableCourier)
-            _courier = new CupriWebRtcTransport(new IPEndPoint(ParseAddress(_options.ListenAddress), _options.CourierPort));
+        // A Courier link advertises the WebRTC endpoint, so coordination needs the browser entry point as well.
+        _courier = !onionOnly && _options.EnableCourier && webRtc is not null;
+        if (_options.EnableCourier && !_courier)
+            _log.LogInformation("Courier is not enabled: it needs the WebRTC entry point (EnableWebRtc) and a clearnet address.");
         var discovery = new List<string>(_options.CourierStunServers);
         if (!onionOnly && _options.EnableStunDiscovery)
         {
@@ -195,7 +196,7 @@ public sealed class LodestarService : BackgroundService
             ConjunctionPolicy = _options.RequirePostQuantum ? ConjunctionPolicy.PostQuantumOnly
                 : _options.ClassicalHandshakeUntil is { } until ? ConjunctionPolicy.BridgedUntil(until)
                 : ConjunctionPolicy.Bridged,
-            CourierWebRtcTransport = _courier,
+            EnableCourier = _courier,
 
             // Standard + an OnionTransport = dual-stack (clearnet AND onion); TorOnly enforces onion-only.
             Mode = onionOnly ? ReachabilityMode.TorOnly : ReachabilityMode.Standard,
@@ -218,7 +219,7 @@ public sealed class LodestarService : BackgroundService
 
         try
         {
-            if (_courier is not null)
+            if (_courier)
                 _ = node.IntoneCourierLink(TimeSpan.FromMinutes(30), DateTimeOffset.UtcNow, _courierDiscovery);
             return node;
         }
@@ -304,7 +305,7 @@ public sealed class LodestarService : BackgroundService
             {
                 var path = Path.Combine(dataDir, "lodestar.link");
                 File.WriteAllText(path, link + Environment.NewLine);
-                if (_courier is not null)
+                if (_courier)
                     File.WriteAllText(Path.Combine(dataDir, "courier.link"), node.IntoneCourierLink(
                         TimeSpan.FromHours(Math.Min(24, _options.SelfLinkLifetimeHours)), DateTimeOffset.UtcNow, _courierDiscovery).ToUri() + Environment.NewLine);
                 _log.LogInformation("Wrote this node's link to {Path}", path);
@@ -465,7 +466,7 @@ public sealed class LodestarService : BackgroundService
         int? torFacePort = split ? FreeLocalPort() : null;
 
         var server = new LodestarWebServer(provider, node, _options.Concordium, refresh, clearnetFace, torFacePort, _log, _options.WebDebug);
-        if (_courier is not null)
+        if (_courier)
             server.CourierLink = () => node.IntoneCourierLink(TimeSpan.FromMinutes(30), DateTimeOffset.UtcNow, _courierDiscovery).ToUri();
 
         if (split && torFacePort is int tfp)

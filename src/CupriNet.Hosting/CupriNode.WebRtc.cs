@@ -49,6 +49,8 @@ public sealed partial class CupriNode
         {
             // When this node hosts a Shrine, a browser DataChannel is a Pilgrimage: the host presents the Signet
             // and serves the site over the Oracle rite (no overlay join). Otherwise it is a normal channel peer.
+            // The one exception is a caller that names the node itself as its target, which is how a Courier
+            // session reaches a node that also hosts Shrines.
             // Whichever Shrine the browser asked for: the target rides blinded inside the handshake, so one node can
             // serve several sites over one WebRTC endpoint exactly as it does over the Shrine port.
             //
@@ -62,7 +64,7 @@ public sealed partial class CupriNode
                     await vessel.DisposeAsync().ConfigureAwait(false);
                     return;
                 }
-                try { await ServePilgrimAsync(vessel, cancellationToken).ConfigureAwait(false); } // fence + per-address share
+                try { await ServePilgrimAsync(vessel, cancellationToken, nodeSessions: true).ConfigureAwait(false); } // fence + per-address share
                 finally { slots.Release(); }
                 return;
             }
@@ -72,9 +74,11 @@ public sealed partial class CupriNode
                 await vessel.DisposeAsync().ConfigureAwait(false);
                 return;
             }
-            PairedPeer peer;
-            try { peer = await AcceptChannelOverVesselAsync(vessel, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false); }
+            PairedPeer? peer;
+            try { peer = await AcceptSessionOverVesselAsync(vessel, DateTimeOffset.UtcNow, courier: true, cancellationToken).ConfigureAwait(false); }
             finally { _handshakeSlots.Release(); } // held for the handshake, as on the TCP path
+            if (peer is null)
+                return; // a Courier session: the broker has it
             if (!_accepted.Writer.TryWrite(peer))
                 await peer.DisposeAsync().ConfigureAwait(false); // no one is accepting (or the backlog is full) — drop it
         }

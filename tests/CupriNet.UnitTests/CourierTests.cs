@@ -176,33 +176,103 @@ public class CourierTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task NodeCourierEndpoint_CoexistsWithAShrine_AndHasItsOwnSignedLink()
+    public async Task ANodeThatHostsAShrine_ServesCourierOnTheSameEndpoint()
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        var normal = new WebRtcAdmissionTests.FakeWebRtcTransport();
-        var courier = new WebRtcAdmissionTests.FakeWebRtcTransport(40001);
+        var webRtc = new WebRtcAdmissionTests.FakeWebRtcTransport();
         await using var node = await CupriNode.CreateAsync(new()
         {
             Concordium = Network.Value,
             EnableOverlayGossip = false,
-            WebRtcTransport = normal,
-            CourierWebRtcTransport = courier,
+            WebRtcTransport = webRtc,
+            EnableCourier = true,
             CourierOptions = new() { RequiredTributeDifficulty = 0 },
         }, cts.Token);
         var signet = Signet.Generate(node.Suite);
         node.HostShrine(signet, new DelegateOracleHandler(_ => OracleResponse.Text("site")));
+
+        // One endpoint, two links: the Courier one names no Shrine and carries no referrals.
         var ordinaryLink = node.Intone(TimeSpan.FromMinutes(5), DateTimeOffset.UtcNow, signet);
         var courierLink = node.IntoneCourier(TimeSpan.FromMinutes(5), DateTimeOffset.UtcNow);
-        Assert.Equal(40000, ordinaryLink.WebRtc!.Port);
-        Assert.Equal(40001, courierLink.WebRtc!.Port);
+        Assert.Equal(ordinaryLink.WebRtc!.Port, courierLink.WebRtc!.Port);
         Assert.Null(courierLink.Shrine);
         Assert.Empty(courierLink.Litany);
-        await using var coordinator = await CourierClient.ConnectAsync(_ => Task.FromResult<Vessel.IVessel>(courier.Open(IPAddress.Loopback)),
+
+        // A Courier caller names the node; the endpoint answers as the node and hands the session to the broker.
+        await using var coordinator = await CourierClient.ConnectAsync(_ => Task.FromResult<Vessel.IVessel>(webRtc.Open(IPAddress.Loopback)),
             courierLink.InviterSigil, Network, node.Suite, _ => Task.FromResult(true), cts.Token);
         await using var reserved = await coordinator.ReserveAsync(cts.Token);
-        await using var visit = await Pilgrimage.OverVesselAsync(normal.Open(IPAddress.Loopback), signet.Sigil,
+
+        // A Pilgrim on the same endpoint still reaches the Shrine.
+        await using var visit = await Pilgrimage.OverVesselAsync(webRtc.Open(IPAddress.Loopback), signet.Sigil,
             Network, node.Suite, enableToll: true, cts.Token);
         Assert.Equal("site"u8.ToArray(), (await visit.ConsultAsync(OracleRequest.Get("/"), cts.Token)).Body);
+    }
+
+    [Fact]
+    public async Task ANodeWithNoShrine_ServesCourierOverWebRtcAndOverItsListener()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var webRtc = new WebRtcAdmissionTests.FakeWebRtcTransport();
+        await using var node = await CupriNode.CreateAsync(new()
+        {
+            Concordium = Network.Value,
+            EnableOverlayGossip = false,
+            WebRtcTransport = webRtc,
+            EnableCourier = true,
+            CourierOptions = new() { RequiredTributeDifficulty = 0 },
+        }, cts.Token);
+
+        // A target reserves over the WebRTC endpoint; a requester reaches it over the node's ordinary listener.
+        await using var target = await CourierClient.ConnectAsync(_ => Task.FromResult<Vessel.IVessel>(webRtc.Open(IPAddress.Loopback)),
+            node.Identity.Sigil, Network, node.Suite, _ => Task.FromResult(true), cts.Token);
+        await using var reservation = await target.ReserveAsync(cts.Token);
+
+        var port = ((IPEndPoint)node.LocalEndPoint).Port;
+        await using var requester = await CourierClient.ConnectAsync(
+            async ct => await Vessel.TcpVessel.ConnectAsync("127.0.0.1", port, cancellationToken: ct),
+            node.Identity.Sigil, Network, node.Suite, _ => Task.FromResult(true), cts.Token);
+        var negotiating = requester.RequestAsync(reservation.Handle, Description(), cts.Token);
+        await reservation.AnswerAsync(await reservation.ReceiveAsync(cts.Token), Description(), cts.Token);
+        Assert.NotNull(await negotiating);
+    }
+
+    [Fact]
+    public async Task ANodeThatDoesNotCoordinate_DropsACourierSession()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var webRtc = new WebRtcAdmissionTests.FakeWebRtcTransport();
+        await using var node = await CupriNode.CreateAsync(new()
+        {
+            Concordium = Network.Value,
+            EnableOverlayGossip = false,
+            WebRtcTransport = webRtc,
+        }, cts.Token);
+
+        Assert.Throws<InvalidOperationException>(() => node.IntoneCourier(TimeSpan.FromMinutes(5), DateTimeOffset.UtcNow));
+        await Assert.ThrowsAnyAsync<Exception>(() => CourierClient.ConnectAsync(
+            _ => Task.FromResult<Vessel.IVessel>(webRtc.Open(IPAddress.Loopback)),
+            node.Identity.Sigil, Network, node.Suite, _ => Task.FromResult(true), cts.Token));
+    }
+
+    [Fact]
+    public async Task AnUnpaidReservation_IsRefused()
+    {
+        await using var f = new Fixture(difficulty: 8);
+        await using var raw = await f.Raw();
+        var key = f.Suite.GenerateSeal();
+        var handle = CourierProtocol.Handle(key.PublicKey);
+        var signature = f.Suite.CreateSigner(key.PrivateKey).Sign(CourierProtocol.ReservationSubject(raw.HandshakeHash.Span, handle));
+
+        // A correct proof of the handle, and no Tribute: holding a slot costs work.
+        await CourierBroker.Send(raw, new(CourierVerb.Reserve, Handle: handle, Key: key.PublicKey, Signature: signature, Tribute: []), f.Token);
+        Assert.Equal(CourierStatus.Refused, (await CourierBroker.Receive(raw, f.Token)).Status);
+        Assert.Equal(0, f.Broker.ReservationCount);
+
+        // The client pays it.
+        await using var target = await f.Connect();
+        await using var reservation = await target.ReserveAsync(f.Token);
+        Assert.Equal(1, f.Broker.ReservationCount);
     }
 
     [Fact]
@@ -214,7 +284,8 @@ public class CourierTests(ITestOutputHelper output)
         {
             Concordium = Network.Value,
             EnableOverlayGossip = false,
-            CourierWebRtcTransport = courier,
+            WebRtcTransport = courier,
+            EnableCourier = true,
             DeniedSubnets = ["203.0.113.0/24"],
         }, cts.Token);
         await using var denied = courier.Open(IPAddress.Parse("203.0.113.10"));
@@ -309,6 +380,7 @@ public class CourierTests(ITestOutputHelper output)
             await Toll.SolveAsync(raw, Token);
             var paired = await NoiseConjunction.InitiateAsync(raw, NodeIdentity.Generate(Suite), Network, Suite,
                 expectedPeer: Identity.Sigil, cancellationToken: Token);
+            await paired.Vessel.SendAsync(CourierProtocol.Stream, new[] { CourierBroker.SessionKind }, Token);
             Assert.Equal(CourierVerb.Hello, (await CourierBroker.Receive(paired.Vessel, Token)).Verb);
             return paired.Vessel;
         }

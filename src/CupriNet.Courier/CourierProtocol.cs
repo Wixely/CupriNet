@@ -24,6 +24,10 @@ internal static class CourierProtocol
     public static byte[] ReservationSubject(ReadOnlySpan<byte> handshakeHash, ReadOnlySpan<byte> handle)
         => Subject("cuprinet/courier/reserve/v1", handshakeHash, handle);
 
+    /// <summary>What a target's Tribute is ground over: this connection and the handle it is asking to hold.</summary>
+    public static byte[] ReserveTributeSubject(ReadOnlySpan<byte> handshakeHash, ReadOnlySpan<byte> handle)
+        => Subject("cuprinet/courier/reserve-tribute/v1", handshakeHash, handle);
+
     public static byte[] RequestSubject(ReadOnlySpan<byte> handshakeHash, ReadOnlySpan<byte> handle,
         CourierDescription description)
         => Subject("cuprinet/courier/request/v1", handshakeHash, handle, SHA256.HashData(description.Encode()));
@@ -48,7 +52,8 @@ internal static class CourierProtocol
         {
             case CourierVerb.Hello: w.WriteByte(frame.Difficulty); break;
             case CourierVerb.Reserve:
-                w.WriteBytes(frame.Handle!); w.WriteBytes(frame.Key!); w.WriteBytes(frame.Signature!); break;
+                w.WriteBytes(frame.Handle!); w.WriteBytes(frame.Key!); w.WriteBytes(frame.Signature!);
+                w.WriteBytes(frame.Tribute ?? []); break;
             case CourierVerb.Reserved: w.WriteByte((byte)frame.Status); break;
             case CourierVerb.Request:
                 w.WriteBytes(frame.Handle!); w.WriteBytes(frame.Description!.Encode()); w.WriteBytes(frame.Tribute!); break;
@@ -81,7 +86,7 @@ internal static class CourierProtocol
         var frame = verb switch
         {
             CourierVerb.Hello => new(verb, Difficulty: r.ReadByte()),
-            CourierVerb.Reserve => new(verb, Handle: Fixed(ref r, HandleSize), Key: Fixed(ref r, 32), Signature: Fixed(ref r, 64)),
+            CourierVerb.Reserve => new(verb, Handle: Fixed(ref r, HandleSize), Key: Fixed(ref r, 32), Signature: Fixed(ref r, 64), Tribute: Bounded(ref r, 64)),
             CourierVerb.Reserved => new(verb, Status: Status(ref r)),
             CourierVerb.Request => new(verb, Handle: Fixed(ref r, HandleSize), Description: CourierDescription.Decode(r.ReadBytes()), Tribute: Bounded(ref r, 64)),
             CourierVerb.Notify => new(verb, Attempt: Fixed(ref r, AttemptSize), Description: CourierDescription.Decode(r.ReadBytes())),
