@@ -101,8 +101,11 @@ public static class CupriMarks
             // signed the same commitment, so a peer with no credential could echo the other's claim back.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the admission commitment names the signer's role, so a claim only ever verifies as the side
-            // that made it. A security bump: v1 is not negotiable at all.
-            new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
+            // that made it. Buried with the move to v3.
+            new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
+            // v3 — the key schedule runs on HKDF-SHA-384 and the Veil it keys seals with AES-256-GCM, in place of
+            // HKDF-SHA-256 and ChaCha20-Poly1305. A security bump: v2 is not negotiable at all.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(Decree,
         [

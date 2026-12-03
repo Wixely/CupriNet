@@ -200,7 +200,7 @@ public class CompositeSealTests
         var ikm = RandomNumberGenerator.GetBytes(32);
         var salt = RandomNumberGenerator.GetBytes(48);
         var info = "info"u8.ToArray();
-        var kdf = CryptoSuites.Secure().Kdf384;
+        var kdf = CryptoSuites.Secure().Kdf;
 
         Assert.Equal(HKDF.DeriveKey(HashAlgorithmName.SHA384, ikm, 100, salt, info), kdf.DeriveKey(ikm, salt, info, 100));
         Assert.Equal(HKDF.DeriveKey(HashAlgorithmName.SHA384, ikm, 32, salt: null, info), kdf.DeriveKey(ikm, [], info, 32));

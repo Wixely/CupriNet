@@ -15,26 +15,25 @@ namespace CupriNet.Alembic.BouncyCastle;
 
 /// <summary>
 /// The secure crypto suite: a 100% managed, MIT-compatible implementation over BouncyCastle. This is
-/// what replaces the Simulacrum at the Tempering (Phase 1b). It provides real Ed25519 signatures,
-/// ChaCha20-Poly1305 authenticated encryption, and Argon2id password hardening; hashing and HKDF reuse
-/// the BCL primitives from CupriNet.Alembic. For the transport handshake it provides ML-KEM-1024 key
-/// encapsulation and AES-256-GCM. Wire shapes (32-byte keys, 12-byte nonce, 16-byte tag,
+/// what replaces the Simulacrum at the Tempering (Phase 1b). It provides AES-256-GCM authenticated
+/// encryption, ML-KEM-1024 key encapsulation, the composite Seal, and Argon2id and PBKDF2 password
+/// hardening; hashing and HKDF reuse the BCL primitives from CupriNet.Alembic. Wire shapes (32-byte keys, 12-byte nonce, 16-byte tag,
 /// 64-byte signature) match the Simulacrum, so swapping suites changes no frame layouts.
 /// </summary>
 public sealed class BouncyCastleSuite : ICryptoSuite
 {
     private readonly BclHashProvider _hash = new();
-    private readonly BclHkdf _kdf = new();
+    private readonly BclHkdf _kdf = new(HashAlgorithmName.SHA384);
     private readonly BclHkdf _kdf512 = new(HashAlgorithmName.SHA512);
-    private readonly BclHkdf _kdf384 = new(HashAlgorithmName.SHA384);
+    private readonly BclHkdf _kdf256 = new(HashAlgorithmName.SHA256);
 
     public string Name => "BouncyCastle";
 
     public bool IsSecure => true;
 
-    public IAead Aead { get; } = new ChaCha20Poly1305Aead();
+    public IAead Aead { get; } = new Aes256GcmAead();
 
-    public IAead AesGcm { get; } = new Aes256GcmAead();
+    public IAead ChaCha20Poly1305 { get; } = new ChaCha20Poly1305Aead();
 
     public IHashProvider Hash => _hash;
 
@@ -42,7 +41,7 @@ public sealed class BouncyCastleSuite : ICryptoSuite
 
     public IKdf Kdf512 => _kdf512;
 
-    public IKdf Kdf384 => _kdf384;
+    public IKdf Kdf256 => _kdf256;
 
     public IPasswordHardener Passwords { get; } = new Argon2idHardener();
 

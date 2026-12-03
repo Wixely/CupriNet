@@ -238,7 +238,7 @@ public class NoiseKemTests
             "522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662" +
             "76fc6ece0f4e1768cddf8853bb2d551b";
 
-        var aead = CryptoSuites.Secure().AesGcm;
+        var aead = CryptoSuites.Secure().Aead;
         Assert.Equal(expected, Hex(aead.Seal(key, nonce, plaintext, aad)));
         Assert.Equal(plaintext, aead.Open(key, nonce, Bytes(expected), aad));
     }
@@ -246,7 +246,7 @@ public class NoiseKemTests
     [Fact]
     public void AesGcm_AgreesWithThePlatformImplementation()
     {
-        var aead = CryptoSuites.Secure().AesGcm;
+        var aead = CryptoSuites.Secure().Aead;
         var key = RandomNumberGenerator.GetBytes(32);
         var nonce = RandomNumberGenerator.GetBytes(12);
         var aad = RandomNumberGenerator.GetBytes(64);
@@ -266,7 +266,7 @@ public class NoiseKemTests
     [Fact]
     public void AesGcm_RefusesTamperingAndOtherSizes()
     {
-        var aead = CryptoSuites.Secure().AesGcm;
+        var aead = CryptoSuites.Secure().Aead;
         var key = RandomNumberGenerator.GetBytes(32);
         var nonce = new byte[12];
         var sealedBytes = aead.Seal(key, nonce, "payload"u8, "ad"u8);
@@ -294,7 +294,7 @@ public class NoiseKemTests
         Assert.Equal(HKDF.DeriveKey(HashAlgorithmName.SHA512, ikm, 20, salt: null, info), kdf.DeriveKey(ikm, [], info, 20));
 
         // The SHA-256 one is unchanged.
-        Assert.Equal(HKDF.DeriveKey(HashAlgorithmName.SHA256, ikm, 80, salt, info), CryptoSuites.Secure().Kdf.DeriveKey(ikm, salt, info, 80));
+        Assert.Equal(HKDF.DeriveKey(HashAlgorithmName.SHA256, ikm, 80, salt, info), CryptoSuites.Secure().Kdf256.DeriveKey(ikm, salt, info, 80));
     }
 
     // --- Specification vector ------------------------------------------------------------------------------------

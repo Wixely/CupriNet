@@ -16,21 +16,25 @@ public interface ICryptoSuite
     /// </summary>
     bool IsSecure { get; }
 
+    /// <summary>AES-256-GCM: the cipher of the transport, the Veil and data at rest.</summary>
     IAead Aead { get; }
 
     /// <summary>
-    /// AES-256-GCM. The transport handshake and the transport it produces use this; everything else still uses
-    /// <see cref="Aead"/>.
+    /// ChaCha20-Poly1305, the cipher before <see cref="Aead"/> was AES-256-GCM. Nothing is sealed with it any more;
+    /// it opens data stored by an earlier build and runs the published Noise test vectors.
     /// </summary>
-    IAead AesGcm { get; }
+    IAead ChaCha20Poly1305 { get; }
+
     IHashProvider Hash { get; }
+    /// <summary>HKDF-SHA-384: the key derivation of everything above the transport handshake.</summary>
     IKdf Kdf { get; }
 
-    /// <summary>HKDF-SHA-512, used by the transport handshake. <see cref="Kdf"/> is HKDF-SHA-256.</summary>
+    /// <summary>HKDF-SHA-512, used by the transport handshake.</summary>
     IKdf Kdf512 { get; }
 
-    /// <summary>HKDF-SHA-384.</summary>
-    IKdf Kdf384 { get; }
+    /// <summary>HKDF-SHA-256, as <see cref="Kdf"/> used to be. Kept for the published Noise test vectors only.</summary>
+    IKdf Kdf256 { get; }
+
     IPasswordHardener Passwords { get; }
 
     /// <summary>

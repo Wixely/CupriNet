@@ -57,8 +57,8 @@ public class ConsecrationTests
         Assert.Equal(32, a.SessionKey.Length);
         // Both members range-negotiated the channel-handshake version (v2) via CupriMark. That they derived
         // the SAME session key also proves both folded an identical negotiation digest into the transcript.
-        Assert.Equal(2, (int)a.ConsecrationVersion);
-        Assert.Equal(2, (int)b.ConsecrationVersion);
+        Assert.Equal(3, (int)a.ConsecrationVersion);
+        Assert.Equal(3, (int)b.ConsecrationVersion);
     }
 
     [Fact]
@@ -119,8 +119,8 @@ public class ConsecrationTests
         var w = new CodexWriter();
         w.WriteByte(1);       // Hello
         w.WriteByte(1);       // envelope version
-        w.WriteVarUInt(2);    // advertised Consecration range [2, 2]
-        w.WriteVarUInt(2);
+        w.WriteVarUInt(3);    // advertised Consecration range [3, 3]
+        w.WriteVarUInt(3);
         w.WriteUInt64((ulong)epoch);
         w.WriteBytes(nonce);
         return w.ToArray();

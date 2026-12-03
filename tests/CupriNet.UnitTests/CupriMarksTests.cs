@@ -75,21 +75,21 @@ public class CupriMarksTests
     }
 
     [Fact]
-    public void Consecration_SupportedIsVersionTwo_AndNegotiates()
+    public void Consecration_SupportedIsVersionThree_AndNegotiates()
     {
         var supported = CupriMarks.Supported(CupriMarks.Consecration);
-        Assert.Equal(2, (int)supported.Min); // v1 is buried
-        Assert.Equal(2, (int)supported.Max);
+        Assert.Equal(3, (int)supported.Min); // v1 and v2 are buried
+        Assert.Equal(3, (int)supported.Max);
 
-        var shared = CupriMarks.Negotiate(CupriMarks.Consecration, OrdinalRange.Create(1, 3));
+        var shared = CupriMarks.Negotiate(CupriMarks.Consecration, OrdinalRange.Create(1, 4));
         Assert.True(shared.Accepted);
-        Assert.Equal(2, (int)shared.SelectedOrdinal);
+        Assert.Equal(3, (int)shared.SelectedOrdinal);
 
-        var retired = CupriMarks.Negotiate(CupriMarks.Consecration, OrdinalRange.Create(1, 1));
+        var retired = CupriMarks.Negotiate(CupriMarks.Consecration, OrdinalRange.Create(2, 2));
         Assert.False(retired.Accepted);
         Assert.Equal(RejectReason.PeerTooOld, retired.Reason);
 
-        var none = CupriMarks.Negotiate(CupriMarks.Consecration, OrdinalRange.Create(3, 5));
+        var none = CupriMarks.Negotiate(CupriMarks.Consecration, OrdinalRange.Create(4, 6));
         Assert.False(none.Accepted);
     }
 

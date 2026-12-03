@@ -21,9 +21,9 @@ public sealed class SimulacrumSuite : ICryptoSuite
     public const int PrivateKeySize = 32;
 
     private readonly BclHashProvider _hash = new();
-    private readonly BclHkdf _kdf = new();
+    private readonly BclHkdf _kdf = new(HashAlgorithmName.SHA384);
     private readonly BclHkdf _kdf512 = new(HashAlgorithmName.SHA512);
-    private readonly BclHkdf _kdf384 = new(HashAlgorithmName.SHA384);
+    private readonly BclHkdf _kdf256 = new(HashAlgorithmName.SHA256);
 
     public SimulacrumSuite(InsecureConsent consent)
     {
@@ -36,7 +36,7 @@ public sealed class SimulacrumSuite : ICryptoSuite
 
     public IAead Aead { get; } = new PassthroughAead();
 
-    public IAead AesGcm { get; } = new PassthroughAead();
+    public IAead ChaCha20Poly1305 { get; } = new PassthroughAead();
 
     public IHashProvider Hash => _hash;
 
@@ -44,7 +44,7 @@ public sealed class SimulacrumSuite : ICryptoSuite
 
     public IKdf Kdf512 => _kdf512;
 
-    public IKdf Kdf384 => _kdf384;
+    public IKdf Kdf256 => _kdf256;
 
     public IPasswordHardener Passwords { get; } = new WeakHardener();
 
