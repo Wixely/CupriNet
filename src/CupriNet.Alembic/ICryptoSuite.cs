@@ -28,7 +28,16 @@ public interface ICryptoSuite
 
     /// <summary>HKDF-SHA-512, used by the transport handshake. <see cref="Kdf"/> is HKDF-SHA-256.</summary>
     IKdf Kdf512 { get; }
+
+    /// <summary>HKDF-SHA-384.</summary>
+    IKdf Kdf384 { get; }
     IPasswordHardener Passwords { get; }
+
+    /// <summary>
+    /// PBKDF2-HMAC-SHA-512, the hardener a channel may choose in place of <see cref="Passwords"/> (Argon2id). It is
+    /// far cheaper to attack with dedicated hardware; it is here because some deployments may only use it.
+    /// </summary>
+    IPasswordHardener Pbkdf2 { get; }
     IVerifier Verifier { get; }
 
     /// <summary>Diffie–Hellman key agreement (X25519). May be unsupported in insecure development suites.</summary>
@@ -42,4 +51,10 @@ public interface ICryptoSuite
 
     /// <summary>Generates a fresh long-term identity (Seal) key pair.</summary>
     SealKeyPair GenerateSeal();
+
+    /// <summary>
+    /// The composite Seal: an Ed25519 key and an ML-DSA-87 key held as one, signing with both. A signature verifies
+    /// only if both halves do, so it holds as long as either algorithm does.
+    /// </summary>
+    ISealScheme CompositeSeal { get; }
 }
