@@ -69,7 +69,7 @@ Signet to a passive observer. It places a **target tag** in the trailing `target
 
 ```
 target_tag = HKDF-SHA256(ikm  = signet_sigil,          ; 32 bytes
-                         salt = handshake_hash,        ; h after msg 2, 64 bytes
+                         salt = handshake_hash,        ; h after the handshake: 64 bytes (v3), 32 (v2)
                          info = "cuprinet:shrine-target:v1",
                          L    = 32)
 ```

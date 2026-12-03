@@ -19,26 +19,43 @@ public sealed class NoiseConjunctionException(string message) : Exception(messag
 public sealed record NoiseConjunctionResult(NoiseVessel Vessel, Sigil PeerSigil, byte[] PeerSealPublicKey, ushort ConjunctionVersion);
 
 /// <summary>
-/// Establishes a forward-secure, mutually-authenticated transport with a peer. An ephemeral ML-KEM-1024
-/// exchange (<see cref="NoiseKemHandshakeState"/>) negotiates an encrypted session; then each side proves
-/// its long-term identity by signing the handshake hash with its Ed25519 Seal. Because the hash covers the
-/// encapsulation key, the ciphertext and the whole transcript, that signature ties the node's Sigil to this
-/// specific session — a relay/MITM cannot transplant it. The returned <see cref="NoiseVessel"/> encrypts
-/// all subsequent frames, so every layer above (Consecration, the rites) rides an encrypted transport.
+/// Establishes a forward-secure, mutually-authenticated transport with a peer. A handshake negotiates an encrypted
+/// session; then each side proves its long-term identity by signing the handshake hash with its Ed25519 Seal.
+/// Because the hash covers the whole transcript, that signature ties the node's Sigil to this specific session — a
+/// relay/MITM cannot transplant it. The returned <see cref="NoiseVessel"/> encrypts all subsequent frames, so every
+/// layer above (Consecration, the rites) rides an encrypted transport.
+///
+/// <para>Two handshakes are spoken. Conjunction v3 is an ephemeral ML-KEM-1024 exchange
+/// (<see cref="NoiseKemHandshakeState"/>); v2 is Noise_XX over X25519. An initiator offers both in its first
+/// message unless it requires v3, and a responder that speaks v3 always takes it, so two nodes that both speak v3
+/// never settle for v2. A node that requires v3 refuses a peer that speaks only v2.</para>
 /// </summary>
 public static class NoiseConjunction
 {
     private const ushort HandshakeStream = 0;
-    private const byte BindingVersion = 3;
 
-    /// <summary>The binding formats of the buried Conjunction v1 and v2, recognised only to say so plainly.</summary>
-    private const byte OldestRetiredBindingVersion = 1;
+    /// <summary>The Conjunction that runs Noise_XX over X25519.</summary>
+    private const ushort ClassicalOrdinal = 2;
+
+    /// <summary>The Conjunction that runs the ML-KEM-1024 handshake.</summary>
+    private const ushort PostQuantumOrdinal = 3;
+
+    /// <summary>The first Noise_XX message with no payload: one X25519 key.</summary>
+    private const int ClassicalFirstMessageLength = 32;
+
+    /// <summary>The second Noise_XX message with no payload. No ML-KEM message is this short.</summary>
+    private const int ClassicalSecondMessageLength = 96;
+
+    /// <summary>The binding format of the buried Conjunction v1, recognised only to say so plainly.</summary>
+    private const byte RetiredBindingVersion = 1;
 
     /// <summary>
     /// What the identity binding signs begins with this. The Seal signs other things too — links, overlay
     /// records, channel advertisements — and a label keeps a signature made here from ever being one of those.
+    /// The label names the Conjunction that ran, so a binding made under one is never valid under the other.
     /// </summary>
-    private static ReadOnlySpan<byte> BindingLabel => "cuprinet/conjunction/binding/v3"u8;
+    private static ReadOnlySpan<byte> BindingLabel(ushort ordinal)
+        => ordinal == PostQuantumOrdinal ? "cuprinet/conjunction/binding/v3"u8 : "cuprinet/conjunction/binding/v2"u8;
 
     /// <summary>
     /// Marks a responder message that is a refusal rather than a binding. Distinct from every valid
@@ -72,17 +89,19 @@ public static class NoiseConjunction
     /// Runs the initiator side (the node that dialled out). When <paramref name="expectedPeer"/> is the Signet of a
     /// Shrine, pass it as <paramref name="target"/> too: an endpoint serving several Shrines needs to be told which
     /// one is wanted, and this is what tells it — blinded, and inside the encrypted transport.
+    /// With <paramref name="requirePostQuantum"/>, only Conjunction v3 is offered and a peer limited to v2 is refused.
     /// </summary>
     public static Task<NoiseConjunctionResult> InitiateAsync(
         IVessel vessel, NodeIdentity identity, Concordium network, ICryptoSuite suite,
-        Sigil? expectedPeer = null, CancellationToken cancellationToken = default, Sigil? target = null)
-        => RunAsync(vessel, identity, network, suite, initiator: true, expectedPeer, null, target, cancellationToken);
+        Sigil? expectedPeer = null, CancellationToken cancellationToken = default, Sigil? target = null,
+        bool requirePostQuantum = false)
+        => RunAsync(vessel, identity, network, suite, initiator: true, expectedPeer, null, target, requirePostQuantum, cancellationToken);
 
     /// <summary>Runs the responder side (the node that accepted a connection).</summary>
     public static Task<NoiseConjunctionResult> AcceptAsync(
         IVessel vessel, NodeIdentity identity, Concordium network, ICryptoSuite suite,
-        CancellationToken cancellationToken = default)
-        => RunAsync(vessel, identity, network, suite, initiator: false, expectedPeer: null, null, null, cancellationToken);
+        CancellationToken cancellationToken = default, bool requirePostQuantum = false)
+        => RunAsync(vessel, identity, network, suite, initiator: false, expectedPeer: null, null, null, requirePostQuantum, cancellationToken);
 
     /// <summary>
     /// Responder side for an endpoint that may serve several identities. <paramref name="resolveIdentity"/> is handed
@@ -95,36 +114,26 @@ public static class NoiseConjunction
     /// </summary>
     public static Task<NoiseConjunctionResult> AcceptAsync(
         IVessel vessel, NodeIdentity fallbackIdentity, Concordium network, ICryptoSuite suite,
-        Func<ReadOnlyMemory<byte>, byte[], NodeIdentity?> resolveIdentity, CancellationToken cancellationToken = default)
+        Func<ReadOnlyMemory<byte>, byte[], NodeIdentity?> resolveIdentity, CancellationToken cancellationToken = default,
+        bool requirePostQuantum = false)
         => RunAsync(vessel, fallbackIdentity, network, suite, initiator: false, expectedPeer: null,
-            resolveIdentity ?? throw new ArgumentNullException(nameof(resolveIdentity)), null, cancellationToken);
+            resolveIdentity ?? throw new ArgumentNullException(nameof(resolveIdentity)), null, requirePostQuantum, cancellationToken);
 
     private static async Task<NoiseConjunctionResult> RunAsync(
         IVessel vessel, NodeIdentity identity, Concordium network, ICryptoSuite suite,
         bool initiator, Sigil? expectedPeer, Func<ReadOnlyMemory<byte>, byte[], NodeIdentity?>? resolveIdentity,
-        Sigil? target, CancellationToken cancellationToken)
+        Sigil? target, bool requirePostQuantum, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(vessel);
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentNullException.ThrowIfNull(suite);
         if (!suite.IsSecure)
-            throw new NoiseConjunctionException("Noise transport requires a secure crypto suite (real key encapsulation).");
+            throw new NoiseConjunctionException("Noise transport requires a secure crypto suite (real key agreement).");
 
-        var handshake = new NoiseKemHandshakeState(suite, initiator);
-
-        // -> e ; <- ekem
-        if (initiator)
-        {
-            await SendAsync(vessel, handshake.WriteMessage(), cancellationToken).ConfigureAwait(false);
-            ReadHandshakeMessage(handshake, await ReceiveAsync(vessel, cancellationToken).ConfigureAwait(false));
-        }
-        else
-        {
-            ReadHandshakeMessage(handshake, await ReceiveAsync(vessel, cancellationToken).ConfigureAwait(false));
-            await SendAsync(vessel, handshake.WriteMessage(), cancellationToken).ConfigureAwait(false);
-        }
-
-        var transport = handshake.Split();
+        // `ran` is the Conjunction whose handshake was actually run on this connection.
+        var (transport, ran) = initiator
+            ? await InitiateTransportAsync(vessel, suite, requirePostQuantum, cancellationToken).ConfigureAwait(false)
+            : await AcceptTransportAsync(vessel, suite, requirePostQuantum, cancellationToken).ConfigureAwait(false);
         var secure = new NoiseVessel(vessel, transport);
 
         // Identity binding over the now-encrypted transport. Each side also advertises the ordinal range of
@@ -132,7 +141,8 @@ public static class NoiseConjunction
         // range: so the advertised range is bound to both this identity and this session — a downgrade that
         // rewrites the range can't survive signature verification. The range travels inside the Noise-
         // encrypted channel, so it is confidential as well (no on-path observer learns how old a build is).
-        var mine = CupriMarks.Supported(CupriMarks.Conjunction);
+        var supported = CupriMarks.Supported(CupriMarks.Conjunction);
+        var mine = requirePostQuantum ? OrdinalRange.Create(PostQuantumOrdinal, supported.Max) : supported;
         byte[] peerBinding;
         if (initiator)
         {
@@ -142,7 +152,7 @@ public static class NoiseConjunction
                 : [];
             await secure.SendAsync(
                 HandshakeStream,
-                BuildBinding(identity, network, suite, transport.HandshakeHash, mine.Min, mine.Max, targetTag),
+                BuildBinding(identity, network, suite, ran, transport.HandshakeHash, mine.Min, mine.Max, targetTag),
                 cancellationToken).ConfigureAwait(false);
             peerBinding = await ReceiveAsync(secure, cancellationToken).ConfigureAwait(false);
         }
@@ -154,7 +164,7 @@ public static class NoiseConjunction
 
             if (resolveIdentity is not null)
             {
-                var requested = ParseBinding(peerBinding).TargetTag;
+                var requested = ParseBinding(peerBinding, ran).TargetTag;
                 if (resolveIdentity(requested, transport.HandshakeHash) is not { } resolved)
                 {
                     // Say so rather than falling silent or presenting the wrong key: an unanswerable visit should
@@ -169,16 +179,16 @@ public static class NoiseConjunction
 
             await secure.SendAsync(
                 HandshakeStream,
-                BuildBinding(identity, network, suite, transport.HandshakeHash, mine.Min, mine.Max),
+                BuildBinding(identity, network, suite, ran, transport.HandshakeHash, mine.Min, mine.Max),
                 cancellationToken).ConfigureAwait(false);
         }
 
-        var (peerNetwork, peerSealPublicKey, peerMin, peerMax, peerSignature, _) = ParseBinding(peerBinding);
+        var (peerNetwork, peerSealPublicKey, peerMin, peerMax, peerSignature, _) = ParseBinding(peerBinding, ran);
         if (peerNetwork != network)
             throw new NoiseConjunctionException("Peer belongs to a different network (Concordium).");
         if (peerMin > peerMax)
             throw new NoiseConjunctionException("Peer advertised a malformed Conjunction version range.");
-        if (!suite.Verifier.Verify(BindingContext(transport.HandshakeHash, peerMin, peerMax), peerSignature, peerSealPublicKey))
+        if (!suite.Verifier.Verify(BindingContext(ran, transport.HandshakeHash, peerMin, peerMax), peerSignature, peerSealPublicKey))
             throw new NoiseConjunctionException("Peer identity binding did not verify against the handshake.");
 
         var peerSigil = Sigil.FromSealPublicKey(peerSealPublicKey);
@@ -193,16 +203,108 @@ public static class NoiseConjunction
             throw new NoiseConjunctionException(
                 $"Conjunction version negotiation failed ({negotiation.Reason}); peer offered [{peerMin}..{peerMax}], our floor is {negotiation.EffectiveFloor}.");
 
-        return new NoiseConjunctionResult(secure, peerSigil, peerSealPublicKey, negotiation.SelectedOrdinal);
+        // Both ranges are signed, so the version the two nodes share is not something the path can alter. If it is
+        // not the one that ran, something between them removed the offer or the answer: refuse rather than carry on
+        // under the weaker handshake.
+        if (negotiation.SelectedOrdinal != ran)
+            throw new NoiseConjunctionException(
+                $"The peer and this node both speak Conjunction v{negotiation.SelectedOrdinal}, but the handshake ran as v{ran}.");
+        if (requirePostQuantum && ran < PostQuantumOrdinal)
+            throw new NoiseConjunctionException("This node requires the post-quantum handshake (Conjunction v3).");
+
+        return new NoiseConjunctionResult(secure, peerSigil, peerSealPublicKey, ran);
+    }
+
+    /// <summary>
+    /// The initiator's handshake. Unless v3 is required, the first message is the Noise_XX one with the ML-KEM
+    /// encapsulation key as its payload: a responder limited to v2 reads a Noise_XX message and answers it, and a
+    /// responder that speaks v3 answers the key instead. The two answers differ in length, which is how the
+    /// initiator knows which one it got. Noise_XX hashes its payload, so a v2 handshake only completes if the
+    /// responder saw the offer.
+    /// </summary>
+    private static async Task<(NoiseTransport Transport, ushort Ordinal)> InitiateTransportAsync(
+        IVessel vessel, ICryptoSuite suite, bool requirePostQuantum, CancellationToken cancellationToken)
+    {
+        var postQuantum = new NoiseKemHandshakeState(suite, initiator: true);
+        var offer = postQuantum.WriteMessage(); // -> e
+
+        NoiseHandshakeState? classical = null;
+        if (!requirePostQuantum)
+        {
+            var noiseStatic = suite.Agreement.Generate();
+            classical = new NoiseHandshakeState(suite, initiator: true, (noiseStatic.PrivateKey, noiseStatic.PublicKey));
+        }
+
+        await SendAsync(vessel, classical?.WriteMessage(offer) ?? offer, cancellationToken).ConfigureAwait(false);
+        var answer = await ReceiveAsync(vessel, cancellationToken).ConfigureAwait(false);
+
+        if (answer.Length != ClassicalSecondMessageLength)
+        {
+            ReadHandshakeMessage(() => postQuantum.ReadMessage(answer)); // <- ekem
+            return (postQuantum.Split(), PostQuantumOrdinal);
+        }
+
+        if (classical is null)
+            throw new NoiseConjunctionException(
+                "The peer speaks only the classical handshake (Conjunction v2), and this node requires the post-quantum one.");
+
+        // Noise_XX: -> e ; <- e, ee, s, es ; -> s, se
+        ReadHandshakeMessage(() => classical.ReadMessage(answer));
+        await SendAsync(vessel, classical.WriteMessage(), cancellationToken).ConfigureAwait(false);
+        return (classical.Split(), ClassicalOrdinal);
+    }
+
+    /// <summary>
+    /// The responder's handshake, chosen by what the initiator sent: an encapsulation key (v3 only), a Noise_XX
+    /// message carrying one (both), or a bare Noise_XX message (v2 only). Offered v3, it runs v3.
+    /// </summary>
+    private static async Task<(NoiseTransport Transport, ushort Ordinal)> AcceptTransportAsync(
+        IVessel vessel, ICryptoSuite suite, bool requirePostQuantum, CancellationToken cancellationToken)
+    {
+        var first = await ReceiveAsync(vessel, cancellationToken).ConfigureAwait(false);
+
+        if (first.Length == ClassicalFirstMessageLength)
+        {
+            if (requirePostQuantum)
+                throw new NoiseConjunctionException(
+                    "The peer speaks only the classical handshake (Conjunction v2), and this node requires the post-quantum one.");
+
+            var noiseStatic = suite.Agreement.Generate();
+            var classical = new NoiseHandshakeState(suite, initiator: false, (noiseStatic.PrivateKey, noiseStatic.PublicKey));
+            ReadHandshakeMessage(() => classical.ReadMessage(first));
+            await SendAsync(vessel, classical.WriteMessage(), cancellationToken).ConfigureAwait(false);
+            var third = await ReceiveAsync(vessel, cancellationToken).ConfigureAwait(false);
+            ReadHandshakeMessage(() => classical.ReadMessage(third));
+            return (classical.Split(), ClassicalOrdinal);
+        }
+
+        // Either the key alone, or the key behind the Noise_XX message of an initiator that speaks both.
+        var both = first.Length == ClassicalFirstMessageLength + suite.Kem.EncapsulationKeySize;
+        var offer = both ? first.AsSpan(ClassicalFirstMessageLength).ToArray() : first;
+
+        var postQuantum = new NoiseKemHandshakeState(suite, initiator: false);
+        ReadHandshakeMessage(() => postQuantum.ReadMessage(offer));
+        byte[] answer;
+        try
+        {
+            answer = postQuantum.WriteMessage();
+        }
+        catch (NoiseException e)
+        {
+            throw new NoiseConjunctionException($"The transport handshake failed: {e.Message}");
+        }
+
+        await SendAsync(vessel, answer, cancellationToken).ConfigureAwait(false);
+        return (postQuantum.Split(), PostQuantumOrdinal);
     }
 
     private static byte[] BuildBinding(
-        NodeIdentity identity, Concordium network, ICryptoSuite suite, byte[] handshakeHash, ushort min, ushort max,
+        NodeIdentity identity, Concordium network, ICryptoSuite suite, ushort ordinal, byte[] handshakeHash, ushort min, ushort max,
         ReadOnlySpan<byte> targetTag = default)
     {
-        var signature = suite.CreateSigner(identity.Seal.PrivateKey).Sign(BindingContext(handshakeHash, min, max));
+        var signature = suite.CreateSigner(identity.Seal.PrivateKey).Sign(BindingContext(ordinal, handshakeHash, min, max));
         var w = new CodexWriter();
-        w.WriteByte(BindingVersion);
+        w.WriteByte((byte)ordinal); // the binding format carries the number of the Conjunction it belongs to
         w.WriteString(network.Value);
         w.WriteBytes(identity.Seal.PublicKey);
         w.WriteVarUInt(min);
@@ -217,7 +319,7 @@ public static class NoiseConjunction
     }
 
     private static (Concordium Network, byte[] SealPublicKey, ushort Min, ushort Max, byte[] Signature, byte[] TargetTag)
-        ParseBinding(ReadOnlySpan<byte> data)
+        ParseBinding(ReadOnlySpan<byte> data, ushort ordinal)
     {
         var r = new CodexReader(data);
         var version = r.ReadByte();
@@ -225,12 +327,12 @@ public static class NoiseConjunction
             throw new NoiseConjunctionException(
                 $"The host refused the visit: {r.ReadString()}. It answered on this endpoint but serves no Shrine at " +
                 "the address that was pinned.");
-        if (version is >= OldestRetiredBindingVersion and < BindingVersion)
+        if (version == RetiredBindingVersion)
             throw new NoiseConjunctionException(
-                $"The peer speaks a retired version of the Conjunction (identity-binding format {version}). It must be " +
+                "The peer speaks a retired version of the Conjunction (identity-binding format 1). It must be " +
                 "upgraded before it can pair with this node.");
-        if (version != BindingVersion)
-            throw new NoiseConjunctionException("Unsupported identity-binding version.");
+        if (version != ordinal)
+            throw new NoiseConjunctionException("The identity binding is not in the format of the handshake that ran.");
         var network = new Concordium(r.ReadString());
         var sealPublicKey = r.ReadBytes().ToArray();
         var min = ReadOrdinal(ref r);
@@ -241,25 +343,26 @@ public static class NoiseConjunction
     }
 
     /// <summary>
-    /// Reads one handshake message. Its payload is reserved and must be empty: a peer that put something there is
-    /// not speaking this version, and accepting it would let unauthenticated bytes into the transcript unseen.
+    /// Reads one handshake message. A responder reads the first one only after it has taken the offer out of it, so
+    /// what remains is reserved and must be empty: accepting it would let unauthenticated bytes into the transcript
+    /// unseen.
     /// </summary>
-    private static void ReadHandshakeMessage(NoiseKemHandshakeState handshake, byte[] message)
+    private static void ReadHandshakeMessage(Func<byte[]> read)
     {
         byte[] payload;
         try
         {
-            payload = handshake.ReadMessage(message);
+            payload = read();
         }
         catch (NoiseException e)
         {
             throw new NoiseConjunctionException(
-                $"The transport handshake failed: {e.Message} A peer speaking a retired version of the Conjunction " +
-                "produces exactly this.");
+                $"The transport handshake failed: {e.Message} A peer speaking a version of the Conjunction this node " +
+                "does not produces exactly this.");
         }
 
         if (payload.Length != 0)
-            throw new NoiseConjunctionException("The peer sent a handshake payload; none is defined.");
+            throw new NoiseConjunctionException("The peer sent a handshake payload that is not defined.");
     }
 
     private static byte[] BuildRefusal(string reason)
@@ -283,9 +386,9 @@ public static class NoiseConjunction
     /// advertised Conjunction ordinal range (4 bytes, big-endian). Both peers derive this identically, so signing
     /// it ties the advertised range to the session and makes any tampering fail verification.
     /// </summary>
-    private static byte[] BindingContext(byte[] handshakeHash, ushort min, ushort max)
+    private static byte[] BindingContext(ushort ordinal, byte[] handshakeHash, ushort min, ushort max)
     {
-        var label = BindingLabel;
+        var label = BindingLabel(ordinal);
         var context = new byte[label.Length + handshakeHash.Length + 4];
         label.CopyTo(context);
         handshakeHash.CopyTo(context, label.Length);

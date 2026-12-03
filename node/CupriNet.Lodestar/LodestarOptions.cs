@@ -145,6 +145,12 @@ public sealed class LodestarOptions
     /// </summary>
     public bool EnableWebRtc { get; set; } = true;
 
+    /// <summary>
+    /// Refuse peers that speak only the classical handshake (Conjunction v2). Off by default: the node speaks both
+    /// and uses the post-quantum one (v3) with every peer that can. Turning it on cuts off older clients.
+    /// </summary>
+    public bool RequirePostQuantum { get; set; }
+
     /// <summary>UDP port for the WebRTC endpoint. Defaults to <see cref="ListenPort"/> (UDP, distinct from the TCP
     /// listener on the same number). Set a stable, reachable port for a public node. 0 = an OS-assigned ephemeral port.</summary>
     public int? WebRtcPort { get; set; }

@@ -169,6 +169,7 @@ public sealed class LodestarService : BackgroundService
             Moniker = _options.Moniker,   // self-asserted display name, carried unverified in link + peer record
             OnionTransport = onion,
             WebRtcTransport = webRtc,     // optional browser entry point; advertises its params in the link
+            RequirePostQuantum = _options.RequirePostQuantum,
 
             // Standard + an OnionTransport = dual-stack (clearnet AND onion); TorOnly enforces onion-only.
             Mode = onionOnly ? ReachabilityMode.TorOnly : ReachabilityMode.Standard,

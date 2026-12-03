@@ -1,8 +1,9 @@
 # CupriNet post-quantum cryptography — design
 
-**This note moves CupriNet to a suite built only from CNSA 2.0 algorithms. Nothing in it depends on a classical
-public-key algorithm for confidentiality or authenticity. It lists every public-key use, says what the move breaks,
-and stages it in two hard cuts. The handshake goes first.**
+**This note adds a suite built only from CNSA 2.0 algorithms, in which nothing depends on a classical public-key
+algorithm for confidentiality or authenticity. The classical suite stays alongside it and is phased out over time.
+The note lists every public-key use, says what the new suite breaks, and stages it in two phases. The handshake
+goes first.**
 
 > Status: Phase 1 is implemented (Conjunction v3). Phase 2 is a proposal. The current primitives are in
 > [spec/02-cryptography.md](../spec/02-cryptography.md), the handshake in
@@ -10,8 +11,9 @@ and stages it in two hard cuts. The handshake goes first.**
 
 ## Target suite
 
-The design assumes every classical public-key algorithm is broken. It is therefore **pure post-quantum, not
-hybrid**: a classical half would add bytes and code, and protect nothing.
+The design assumes every classical public-key algorithm is broken. The new suite is therefore **pure post-quantum,
+not hybrid**: a classical half would add bytes and code, and protect nothing. It runs **alongside** the classical
+suite (see *Principles*).
 
 | Role | Today | Target (CNSA 2.0) | Phase |
 |---|---|---|---|
@@ -80,15 +82,47 @@ The browser's weak points are elsewhere:
 
 ## Principles
 
-- **One fixed suite.** There is no in-band algorithm negotiation (02 §2). Algorithms change through a CupriMark
-  Security bump.
-- **Hard cut per phase.** Each phase Buries the previous ordinal. A node that also accepted the classical version
-  would hand an attacker a downgrade.
+- **Both suites, side by side.** A node speaks the classical protocol and the post-quantum one. This is not a hard
+  cut: a node that has not been upgraded keeps working with one that has.
+- **The best one both ends speak, always.** Two nodes that both speak the post-quantum version never settle for
+  the classical one, and nothing on the path can make them.
+- **A node may require post-quantum.** It then refuses peers that are classical only. A node that speaks both
+  still connects to it. This is local configuration (`CupriNodeOptions.RequirePostQuantum`), not a protocol change.
+- **Phase-out is by CupriMark.** The classical version is retired by Burying its ordinal in a later release, once
+  enough of the network has moved.
+- **No algorithm menu.** Each CupriMark version fixes its algorithms. What is negotiated is the version.
+
+A connection to a classical-only peer is exactly as exposed as it is today. Supporting both protects nothing on
+those connections; it only avoids cutting them off.
 
 ## Phase 1 — post-quantum handshake (Conjunction v3) — implemented
 
-This removes the confidentiality exposure. The change stays inside Alembic, `CupriNet.Noise` and
-`CupriNet.Conjunction`. No document, identity or link changes. The identity binding stays Ed25519 until Phase 2.
+This removes the confidentiality exposure between any two nodes that speak v3. The change stays inside Alembic,
+`CupriNet.Noise` and `CupriNet.Conjunction`. No document, identity or link changes. The identity binding stays
+Ed25519 until Phase 2.
+
+### Speaking both
+
+Conjunction v2 (Noise_XX over X25519) stays Active next to v3. The version cannot be negotiated the usual way,
+because the ranges are exchanged *inside* the encrypted channel, after the handshake. So the first message carries
+the offer:
+
+- A node that speaks both sends the Noise_XX first message with its ML-KEM key as the Noise payload: 32 + 1568
+  bytes.
+  - A v2-only responder already tolerates a payload there, so it reads an ordinary Noise_XX message and answers
+    it (96 bytes).
+  - A responder that speaks v3 answers the ML-KEM key instead (1584 bytes).
+  - The initiator tells which by the length of the answer.
+- A node that requires v3 sends the ML-KEM key alone, and refuses a 32-byte first message.
+
+Downgrade is stopped twice:
+
+- Noise_XX hashes its payload, so removing the key on the way breaks the v2 handshake.
+- Both version ranges are signed in the bindings. A node closes the connection if the two ranges share v3 but v2
+  ran.
+
+`conjunction` v3 is a **Functionality** bump, not a Security one. A Security bump raises the floor and would refuse
+every v2 peer.
 
 ### Handshake
 
@@ -136,7 +170,7 @@ still comes first, so no KEM work is done for an unverified source.
   AESGCM nonce layout). Add the KEM pattern next to XX. Keep XX and its cacophony known-answer test for the
   primitives, but no production caller uses XX any more.
 - `CupriNet.Conjunction`: drive the two-message pattern. The binding signs the 64-byte `h` under the v3 label.
-- `CupriNet.Marks`: `conjunction` v3 is a Security bump and v2 is Buried.
+- `CupriNet.Marks`: `conjunction` v3 is a Functionality bump next to v2. Both are Active.
 - Tests: fixed-seed known-answer vectors for the new handshake in `spec/test-vectors/`, plus all existing
   Conjunction tests.
 - Spec: 02 §2.1 (add ML-KEM-1024, AES-256-GCM, SHA-512), 04 §4.2–4.3 (pattern, name, sizes, the v3 label), and
@@ -144,7 +178,8 @@ still comes first, so no KEM work is done for an unverified source.
 
 ## Phase 2 — post-quantum Seal (ML-DSA-87) and symmetric layer
 
-One hard cut: the Seal and the symmetric layer both re-issue state that users hold, so they go together.
+One release: the Seal and the symmetric layer both re-issue state that users hold, so they go together. Like
+Phase 1 it must run alongside the classical protocol, which this section does not yet design (open decision 3).
 
 This makes identities and signed documents unforgeable. It is the larger phase, because a Seal's public key is
 embedded in documents, links and identities.
@@ -208,15 +243,17 @@ and the rite author envelope gain a version field. The binding becomes format 3 
 
 ### Identity continuity
 
-Under the stated assumption, an Ed25519 signature proves nothing. A "migration link" signed by the old key would be
-forgeable, so **every identity is re-established**:
+A post-quantum Seal is a new key, so it has a new Sigil. An Ed25519 signature cannot vouch for it: under the stated
+assumption that signature is forgeable, so a "migration link" signed by the old key proves nothing. **The
+post-quantum identity is therefore established afresh**:
 
-- contacts are re-exchanged through new links;
-- Shrines publish new addresses;
-- channel owners re-issue ownership chains;
-- Ferryman reservations are re-made.
+- contacts are exchanged again through new links;
+- Shrines publish a new address;
+- channel owners issue new ownership chains;
+- Ferryman reservations are made again.
 
-This is the same as Release B, at a larger scale.
+The classical identity keeps working with classical peers for as long as the classical protocol is spoken. How a
+node carries both is open decision 3.
 
 ### Symmetric layer
 
@@ -267,3 +304,10 @@ CupriMark component `watchword`:
 1. **Browser AES-GCM:** an async AEAD seam over WebCrypto, or a constant-time managed AES-GCM. Either way it lives
    in the browser suite, so it does not block Phase 1 on native nodes.
 2. **Which hardener wins** (above).
+3. **How the two Seals coexist.** A node's identity is the hash of its Seal's public key, so an Ed25519 Seal and an
+   ML-DSA Seal are two different Sigils. For a node to be reachable by both kinds of peer, it needs one of these:
+   - two identities, each published in its own documents, with peers linking them where they hold both; or
+   - one identity that commits to both keys (Sigil = hash of both), which classical-only peers cannot verify.
+
+   Signed documents have the same question: a document can carry one signature or both. This decides the shape of
+   Phase 2 and should be settled first.

@@ -36,7 +36,7 @@
 | OI-01.4 | 🟡 | Trailing bytes are ignored in every structure |
 | OI-01.5 | 🟡 | Max frame size is not negotiated or fixed |
 | OI-02.1 | 🟡 | Ed25519 verification strictness is left to BouncyCastle |
-| OI-02.2 | ✅ | All-zero X25519 output is not explicitly rejected |
+| OI-02.2 | 🟡 | All-zero X25519 output is not explicitly rejected (Conjunction v2 only) |
 | OI-02.3 | ✅ | No domain separation across Seal signatures (binding, Intonation, Decree, LanPresence, PeerRecord) |
 | OI-02.4 | 🟡 | Label style is inconsistent (`:` vs `/`) |
 | OI-02.5 | ✅ | `IsSecure` is enforced only in the Conjunction |
@@ -161,8 +161,7 @@ These need a docs fix, not a protocol decision.
 | OI-10.6 | `19998a5` (no author signature on a Pilgrimage is by design) |
 | OI-08.3 | `f434add`; aborting on a frame from another stream is the rule (buffering is the sender's affair) |
 | OI-09.3 | `78f4056`, `1507a86`; Attestations carry the author envelope |
-| OI-02.2 | Conjunction v3: the handshake no longer uses X25519 |
-| OI-04.4 | Conjunction v3: a handshake payload is refused |
+| OI-04.4 | Conjunction v3: the one handshake payload defined is the offer; any other is refused |
 
 ## Partly fixed
 
