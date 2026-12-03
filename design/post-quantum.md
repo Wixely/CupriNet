@@ -1,124 +1,162 @@
 # CupriNet post-quantum cryptography — design
 
-**This note lists every public-key algorithm CupriNet uses and what replacing it with a post-quantum one would
-break. It then proposes a two-phase migration: first a hybrid key exchange inside the Noise handshake, then hybrid
-signatures for the Seal.**
+**This note moves CupriNet to a suite built only from CNSA 2.0 algorithms. Nothing in it depends on a classical
+public-key algorithm for confidentiality or authenticity. It lists every public-key use, says what the move breaks,
+and stages it in three hard cuts. The handshake goes first.**
 
-> Status: proposal; nothing is implemented. The primitives are listed in
+> Status: proposal; nothing is implemented. The current primitives are in
 > [spec/02-cryptography.md](../spec/02-cryptography.md), the handshake in
 > [spec/04-conjunction.md](../spec/04-conjunction.md), and versioning in [spec/05-versioning.md](../spec/05-versioning.md).
 
+## Target suite
+
+The design assumes every classical public-key algorithm is broken. It is therefore **pure post-quantum, not
+hybrid**: a classical half would add bytes and code, and protect nothing.
+
+| Role | Today | Target (CNSA 2.0) | Phase |
+|---|---|---|---|
+| Key establishment | X25519 | **ML-KEM-1024** (FIPS 203) | 1 |
+| Signature (the Seal) | Ed25519 | **ML-DSA-87** (FIPS 204) | 2 |
+| AEAD | ChaCha20-Poly1305 | **AES-256-GCM** | 1 (Noise), 3 (Veil, at rest) |
+| Hash | SHA-256 | **SHA-384**; **SHA-512** inside Noise, which defines no SHA-384 | 1 (Noise), 2–3 (elsewhere) |
+| MAC / KDF | HMAC / HKDF-SHA256 | **HMAC / HKDF-SHA-384** | 2–3 |
+| Password hardening | Argon2id | **PBKDF2-HMAC-SHA-512** (SP 800-132) — *see open decision 2* | 3 |
+| Catalogue / release signing | Ed25519 | ML-DSA-87; LMS (SP 800-208) optional | 2 |
+
+Library: `BouncyCastle.Cryptography` **2.6.2**, already pinned, ships managed ML-KEM (`MLKem*`), ML-DSA
+(`MLDsa*`), AES-GCM and HKDF. No new dependency is needed. .NET 10's `MLKem` / `MLDsa` classes wrap the platform
+crypto library and do not exist in the browser, so the suite stays on BouncyCastle.
+
 ## Inventory
 
-CupriNet's own code uses two public-key algorithms. Everything else is symmetric.
-
-| Algorithm | Where | Quantum exposure |
+| Algorithm | Where | If broken |
 |---|---|---|
-| **X25519** | `NoiseHandshakeState` only (`ee`, `es`, `se`). Both the ephemeral and the "static" key are fresh per connection (`NoiseConjunction.cs:113`) | **Confidentiality.** Recorded handshakes can be decrypted once X25519 falls. Forward secrecy does not help: every key is derived from X25519. |
-| **Ed25519** (the Seal) | Identity binding, every signed document (Intonation, PeerRecord, Decree, LanPresence, ChannelDescriptor, Investiture, AscensionLink), the rite author envelope, the admission claim, the Ferryman rendezvous key, Shrine Signets, catalogue signing | **Authenticity.** Old traffic stays confidential, but once Ed25519 falls anyone can forge a Seal. Every Sigil is the hash of an Ed25519 key, so these identities cannot be migrated after that point. |
+| **X25519** | `NoiseHandshakeState` only. Both the ephemeral and the "static" key are fresh per connection (`NoiseConjunction.cs:113`) | **Confidentiality.** Recorded sessions can be decrypted after the fact. Forward secrecy does not help, because every key comes from X25519. |
+| **Ed25519** (the Seal) | Identity binding, every signed document (Intonation, PeerRecord, Decree, LanPresence, ChannelDescriptor, Investiture, AscensionLink), the rite author envelope, the admission claim, the Ferryman rendezvous key, Shrine Signets, catalogue signing | **Authenticity.** Anyone can forge any Seal: impersonate a peer or Shrine, forge links, channel ownership and overlay records. |
 
-Symmetric parts, all at 256 bits, which is adequate against known quantum attacks:
+The symmetric primitives are not broken by this assumption: ChaCha20-Poly1305, SHA-256/512, HKDF, HMAC, Argon2id,
+the Watchword → Arcanum → Consecration → Veil chain, and the at-rest master key. They change only because CNSA 2.0
+names AES-256 and SHA-384/512.
 
-- ChaCha20-Poly1305;
-- SHA-256 and SHA-512;
-- HKDF-SHA256 and HMAC-SHA256;
-- Argon2id;
-- the Watchword → Arcanum → Consecration → Veil chain;
-- the at-rest master key.
-
-None of these change.
-
-### What each layer relies on for confidentiality today
+### Who protects what today
 
 | Traffic | Protected by | Exposed if X25519 is broken? |
 |---|---|---|
-| Arcanum channel content (Epistle, Conduit, Oracle, Auspice) | Noise, plus the Veil inside it (derived from the Watchword) | Only to someone who also holds the Watchword |
-| Overlay control, peer exchange, Relic transfers, Pilgrimage/Shrine rites (no Veil) | Noise only | **Yes** |
-| Ferryman-relayed rendezvous | Noise only | **Yes** (metadata) |
-| Tor transport | Tor's own crypto (ntor, classical), then Noise | Only through Noise |
-| WebRTC transport | DTLS (classical ECDHE), then Noise | Only through Noise |
+| Arcanum channel content (Epistle, Conduit, Oracle, Auspice) | Noise, plus the Veil inside it (from the Watchword) | Only to someone who also holds the Watchword |
+| Overlay control, peer exchange, Relic, Pilgrimage/Shrine rites (no Veil) | Noise only | **Yes** |
+| Ferryman rendezvous | Noise only | **Yes** (metadata) |
 
-Noise runs over every transport, so making Noise hybrid protects content on all of them. The CupriTor and
-CupriWebRTC packages are classical themselves. That exposes transport metadata only, and is out of scope here.
+## Transports and the browser
 
-### Library support
+CupriNet does not trust its transports. Noise and the identity binding run end to end over every one of them:
+TCP, reliable UDP, Tor and the WebRTC DataChannel. A post-quantum Noise therefore protects content and peer identity
+whatever the transport's own crypto is.
 
-`BouncyCastle.Cryptography` **2.6.2**, already pinned by `CupriNet.Alembic.BouncyCastle`, ships managed
-`MLKem*`, `MLDsa*` and `SlhDsa*`. No new dependency is needed. It also keeps the suite 100% managed, which the
-browser/WASM build needs. .NET 10's `System.Security.Cryptography.MLKem` / `MLDsa` depend on the platform crypto
-library, so they are not an option there.
+What the transport's own crypto still decides:
+
+| Layer | Its crypto | If classical is broken |
+|---|---|---|
+| **WebRTC DTLS** (browser and CupriWebRTC) | ECDHE plus certificate fingerprints. CupriWebRTC's BouncyCastle DTLS 1.2 fallback is classical | The DTLS layer is transparent to an attacker: SCTP framing and DataChannel labels show. Content and identities are still under Noise. **No browser PQ support is needed for content.** |
+| **Tor** (CupriTor) | ntor, Ed25519 onion addresses | Tor's anonymity is gone: recorded circuits can be unwrapped, and onion addresses can be impersonated. Impersonation fails at the Conjunction, which pins the Sigil. Content stays under Noise. **Anonymity against a recording adversary cannot be promised over Tor** until Tor itself changes. |
+| **The hosted web page** that delivers the browser client | HTTPS: key exchange is already hybrid ML-KEM in current major browsers, but server certificates are classical (WebPKI) | Passive recording of the page load is safe. **An active attacker who can forge a classical certificate can serve a modified client**, and the modified client defeats everything above it. CupriNet cannot fix this from inside the page. |
+
+So the browser does not need to support any PQ algorithm. The browser client runs CupriNet's own managed code
+(CupriFace, WASM), which brings ML-KEM and ML-DSA with it.
+
+The browser's weak points are elsewhere:
+
+1. **Code delivery** (the row above). Until browsers accept post-quantum certificates, only a native client
+   (signed with ML-DSA or LMS, installed out of band) is safe against an active attacker.
+2. **AES in WASM.** BouncyCastle uses AES-NI and PCLMULQDQ where the CPU exposes them. WASM exposes neither, so
+   there it falls back to table-based AES and GHASH, which leak through cache timing.
+
+   WebCrypto's AES-GCM is native and constant-time. It is asynchronous, though, and `IAead` is synchronous.
+   The browser suite therefore needs one of two things:
+   - an async AEAD seam over WebCrypto; or
+   - a constant-time (bitsliced) managed AES-GCM.
+
+   *See open decision 3.* ChaCha20 does not have this problem, which is the cost of CNSA's AES requirement in a
+   browser.
 
 ## Principles
 
-- **Hybrid, not replacement.** Combine X25519 with ML-KEM, and Ed25519 with ML-DSA. The result is at least as strong
-  as today if the new primitives or their implementations turn out to be flawed.
-- **One fixed suite, still.** The hybrid suite becomes *the* suite. There is no in-band algorithm negotiation
-  (02 §2). Algorithms change through a CupriMark Security bump, as they always have.
-- **Hard cut.** Each phase Buries the previous ordinal, as Release B did. A node that accepts both would hand an
-  attacker a downgrade to the classical one.
+- **One fixed suite.** There is no in-band algorithm negotiation (02 §2). Algorithms change through a CupriMark
+  Security bump.
+- **Hard cut per phase.** Each phase Buries the previous ordinal. A node that also accepted the classical version
+  would hand an attacker a downgrade.
 
-## Phase 1 — hybrid key exchange (Conjunction v3)
+## Phase 1 — post-quantum handshake (Conjunction v3)
 
-This removes the exposure of recorded traffic. It is the smaller phase: the change is local to Alembic and
-`CupriNet.Noise`, and no document, identity or link changes.
+This removes the confidentiality exposure. The change stays inside Alembic, `CupriNet.Noise` and
+`CupriNet.Conjunction`. No document, identity or link changes. The identity binding stays Ed25519 until Phase 2.
 
 ### Handshake
 
-Use the Noise **HFS** extension: KEM tokens `e1` and `ekem1` added to XX.
+The XX "static" keys are fresh per connection and authenticate nothing; identity comes only from the binding
+(04 §4.3). XX therefore collapses to a single ephemeral KEM exchange:
 
 ```
-Noise_XXhfs_25519+MLKEM768_ChaChaPoly_SHA256
+CupriNet_KEMNN_MLKEM1024_AESGCM_SHA512
 
-  -> e, e1
-  <- e, ee, ekem1, s, es
-  -> s, se
+  -> e          initiator: fresh ML-KEM-1024 encapsulation key (1568 B), MixHash(e)
+  <- ekem       responder: (ct, ss) = Encapsulate(e); sends ct (1568 B); MixHash(ct); MixKey(ss);
+                then EncryptAndHash(empty payload)
 ```
 
-- `e1` is an ephemeral ML-KEM-768 encapsulation key. `ekem1` is the ciphertext, encrypted under the key from `ee`,
-  and its shared secret goes through `MixKey`. The handshake hash `h` covers both, so the identity binding (§4.3)
-  signs over a hybrid transcript and needs no change.
-- The protocol name is longer than 32 bytes, so `h₀ = SHA-256(name)`. The spec's "exactly 32 bytes, unhashed" note
-  goes away.
-- The per-connection X25519 "static" key stays, which keeps the change to one token pair. Dropping it (NN-shaped)
-  would save 96 bytes but rework the pattern; not proposed.
+- This is Noise's symmetric state (`MixHash`, `MixKey`, `EncryptAndHash`, `Split`, revision 34) driven by a KEM
+  token, the PQNoise construction. It is not a registered Noise name, so the spec defines the name above.
+  `h₀ = SHA-512(name)`.
+- AESGCM follows Noise §12.3: the nonce is 32 zero bits followed by a 64-bit **big-endian** counter. (ChaChaPoly's
+  counter was little-endian.)
+- `h` becomes **64 bytes**. The identity binding signs it unchanged in form, and its label moves to
+  `cuprinet/conjunction/binding/v3`.
+- Authentication is the binding: each side signs `h`. An attacker in the middle produces different `h` values on
+  the two sides, and the signatures fail. This is the same SIGMA-style argument as today, without the redundant
+  static DH.
+- **Forward secrecy:** the KEM key pair is per connection and is discarded after `Split`.
 
-| Message | Today | Hybrid (ML-KEM-768) | Hybrid (ML-KEM-1024) |
-|---|---|---|---|
-| 1 | 32 | 32 + 1184 = **1216** | 1600 |
-| 2 | 96 | 32 + 1104 + 48 + 16 = **1200** | 1664 |
-| 3 | 64 | 64 | 64 |
+| Message | Today | Phase 1 |
+|---|---|---|
+| 1 | 32 | **1568** |
+| 2 | 96 | 1568 + 16 = **1584** |
+| 3 | 64 | — (removed) |
 
-Each message is one stream-0 frame. Reliable UDP already segments frames above its 1152-byte MSS (03 §3.4), and
-DataChannel and Tor carry them whole. The Toll still comes first, so no KEM work is done for an unverified source.
+The initiator now sends its binding right after message 2, so the handshake loses one message and gains no round
+trip. Reliable UDP already segments frames above its 1152-byte MSS. DataChannel and Tor carry them whole. The Toll
+still comes first, so no KEM work is done for an unverified source.
 
 ### Code
 
-- `CupriNet.Alembic`: add `IKem { EncapsulationKeySize; CiphertextSize; Generate(); Encapsulate(pk) → (ct, ss);
-  Decapsulate(sk, ct) → ss }` and `ICryptoSuite.Kem`. The Simulacrum reports it unsupported, as it does
-  `Agreement`.
-- `CupriNet.Alembic.BouncyCastle`: implement `IKem` with `MLKemKeyPairGenerator`, `MLKemEncapsulator` and
-  `MLKemDecapsulator`.
-- `CupriNet.Noise`: add `E1` and `EKem1` tokens, and replace the single `DhLen` slicing with per-token lengths
-  (`NoiseHandshakeState.cs:139-149`). Add an optional KEM-ephemeral factory for known-answer tests.
+- `CupriNet.Alembic`: add `IKem { EncapsulationKeySize; CiphertextSize; SharedSecretSize; Generate();
+  Encapsulate(ek) → (ct, ss); Decapsulate(dk, ct) → ss }` and `ICryptoSuite.Kem`. The Simulacrum reports it
+  unsupported. `IKeyAgreement` stays only as long as something uses it.
+- `CupriNet.Alembic.BouncyCastle`: implement ML-KEM-1024 with `MLKemKeyPairGenerator`, `MLKemEncapsulator` and
+  `MLKemDecapsulator`. Add AES-256-GCM for Noise. Noise also needs SHA-512 and HMAC-SHA-512.
+- `CupriNet.Noise`: parameterise `NoiseSymmetricState` and `NoiseCipherState` by hash and cipher (SHA-512,
+  AESGCM nonce layout). Add the KEM pattern next to XX. Keep XX and its cacophony known-answer test for the
+  primitives, but no production caller uses XX any more.
+- `CupriNet.Conjunction`: drive the two-message pattern. The binding signs the 64-byte `h` under the v3 label.
 - `CupriNet.Marks`: `conjunction` v3 is a Security bump and v2 is Buried.
-- Tests: there are no public cacophony vectors for this exact name, so generate our own fixed-seed vectors and keep
-  them in `spec/test-vectors/`. Keep the existing XX known-answer test for the plain XX path.
-- Spec: update 02 §2.1 (add ML-KEM), 04 §4.2 (pattern, name, sizes), and 05 §5.4.
+- Tests: fixed-seed known-answer vectors for the new handshake in `spec/test-vectors/`, plus all existing
+  Conjunction tests.
+- Spec: 02 §2.1 (add ML-KEM-1024, AES-256-GCM, SHA-512), 04 §4.2–4.3 (pattern, name, sizes, the v3 label), and
+  05 §5.4.
 
-## Phase 2 — hybrid signatures (the Seal)
+## Phase 2 — post-quantum Seal (ML-DSA-87)
 
-This keeps identities and signed documents unforgeable. It is the larger phase, because a Seal's public key is
+This makes identities and signed documents unforgeable. It is the larger phase, because a Seal's public key is
 embedded in documents, links and identities.
 
 ### Construction
 
-- **Seal** = Ed25519 key ‖ ML-DSA-65 key. A **signature** = Ed25519 signature ‖ ML-DSA-65 signature. Both
-  halves MUST verify. Each half signs the same `label ‖ 0x00 ‖ body` (02 §2.4). ML-DSA uses an empty context, in
-  pure mode.
-- Sizes: public key 32 + 1952 = **1984 B**, signature 64 + 3309 = **3373 B**. The private key is stored as two
-  32-byte seeds.
-- **Sigil = SHA-256(hybrid public key)**, unchanged in form. Bech32 addresses, Signet addresses, routing keys,
-  Ferryman handles and the Litany all stay 32 or 16 bytes. **Every Sigil changes value.**
+- **Seal = ML-DSA-87**, in pure mode with an empty context, over `label ‖ 0x00 ‖ body` (02 §2.4).
+- Sizes: public key **2592 B**, signature **4627 B**. The private key is stored as its 32-byte seed.
+- **Sigil = SHA-384(public key), 48 bytes.**
+  - `Sigil.Size` and everything sized from it change: routing keys, the Litany, relay routes, Shrine address
+    blocks, the Consecration transcript, the target tag.
+  - A Bech32 fingerprint becomes 89 characters (`cupri1` + 77 + 6), just inside BIP-173's 90.
+  - The Ferryman handle stays a 16-byte truncation.
+- **Every Sigil changes value.**
 
 ### What breaks
 
@@ -133,7 +171,7 @@ from the suite.
 - `RiteAuthor.cs:58`
 - `CupriNode.cs:758` (admission)
 - `FerrymanProtocol.cs:200`
-- `BouncyCastleSuite` verifier (exactly 32 / 64)
+- the `BouncyCastleSuite` verifier (exactly 32 / 64)
 
 Fields with no cap today should get the same bound:
 
@@ -141,54 +179,61 @@ Fields with no cap today should get the same bound:
 - the Conjunction binding
 - `Relationship`
 
-**Intonation links and QR.** An Intonation carries the inviter's key and signature, so it grows by about 5.3 kB, or
-about 7 kB of base64 in `cuprinet://intone/…`. A QR code at ECC M holds at most 2331 bytes, so this no longer
-fits, even with ML-DSA-44.
+**Intonation links and QR.** Embedding the key and signature adds about 7.2 kB, or about 9.6 kB of base64. A QR
+code holds at most 2331 bytes at ECC M.
 
-The proposed fix is a short link that carries the Sigil and beacons, with the signed Intonation fetched over the
-Conjunction after connecting. The Conjunction already pins the Sigil (04 §4.3.4 step 6), so this loses no
-authenticity. A full link stays available for copy and paste. This needs its own design.
+Proposed: a **short link** carrying the Sigil and beacons, with the signed Intonation fetched over the Conjunction
+after connecting. The Conjunction already pins the Sigil (04 §4.3.4 step 6), so this loses no authenticity. A full
+link stays available for copy and paste. This needs its own design.
 
-**LAN presence.** The datagram grows from about 130 B to about 5.4 kB and would rely on IP fragmentation of a
-broadcast. Proposed: announce the Sigil and port only (unsigned or MAC'd), and let the Conjunction authenticate.
+**LAN presence.** The datagram would grow from about 130 B to about 7.3 kB, a fragmented broadcast. Proposed:
+announce the Sigil and port only, and let the Conjunction authenticate.
 
-**Overlay batch sizes.** The counts in these responses were sized for 32-byte keys:
+**Overlay batch sizes.** These counts were sized for 32-byte keys:
 
-- `MaxAugury` = 16 and `MaxLookupDecrees` = 16 → about 87 kB per response, above the 64 KiB DataChannel floor;
-- `MaxRecordsPerExchange` = 32 → about 175 kB;
+- `MaxAugury` = 16 and `MaxLookupDecrees` = 16 → about 117 kB per response, above the 64 KiB DataChannel floor;
+- `MaxRecordsPerExchange` = 32 → about 235 kB;
 - `Pageant` roster = 8;
-- `Constellation` = 2000 records → about 11 MB in memory.
+- `Constellation` = 2000 records → about 15 MB in memory.
 
 Re-derive each count from a byte budget (design/transports-and-limits.md).
 
-**Cover traffic.** Effigy decoys are at most 512 B (`EffigyMaxMessageBytes`), but an authored Epistle would be
-about 5.4 kB, so the two would be distinguishable. Raise the decoy size distribution to match. Also update the
-"few hundred bytes for a signed frame" note in `Conduit.cs:86-92`.
+**Cover traffic.** Effigy decoys are at most 512 B, but an authored Epistle would be about 7.3 kB. Raise the decoy
+size distribution to match, and update the note in `Conduit.cs:86-92`.
 
-**Versions.** Every signed document moves to a new ordinal with its label (`cuprinet/<doc>/v3`), and the old one is
-Buried. PeerRecord, AscensionLink and the rite author envelope have no version field. Their new key and signature
-sizes make old and new incompatible anyway, but they should gain a version field in the same release
-(OI-05.1 territory).
+**Versions.** Every signed document moves to a new ordinal, and its label moves with it. PeerRecord, AscensionLink
+and the rite author envelope gain a version field. The binding becomes format 3 with an ML-DSA key.
 
 ### Identity continuity
 
-A new Seal means a new Sigil. Contacts, Shrine addresses, channel ownership and Ferryman reservations would all
-have to be re-issued, as in Release B.
+Under the stated assumption, an Ed25519 signature proves nothing. A "migration link" signed by the old key would be
+forgeable, so **every identity is re-established**:
 
-To carry identities across, a node could publish a one-off **migration link**: the new hybrid key, signed by both
-the old Ed25519 Seal and the new one. Peers holding the old Sigil then re-pin. The channel-ownership chain already
-has a similar construct, `AscensionLink`.
+- contacts are re-exchanged through new links;
+- Shrines publish new addresses;
+- channel owners re-issue ownership chains;
+- Ferryman reservations are re-made.
 
-A migration link proves anything only while Ed25519 is still unforgeable. **Phase 2 should therefore follow
-Phase 1 closely rather than wait.** Identities that never migrate in time can only be re-established out of band.
+This is the same as Release B, at a larger scale.
+
+## Phase 3 — symmetric layer
+
+This is for CNSA conformance, not because the current primitives are weak.
+
+- **Consecration v3, Veil and rites:** HKDF-SHA-384 and AES-256-GCM. The Veil's random 96-bit nonces are within
+  GCM's 2³² messages-per-key bound, because a Veil key lives for one rite and direction in one Consecration.
+- **Watchword:** the hardener, see open decision 2.
+- **At rest:** `AeadDataProtector` moves to AES-256-GCM. A stored blob carries no algorithm tag today, so add a
+  one-byte format prefix and re-encrypt existing stores on first open.
+- **Toll** cookie: HMAC-SHA-384, truncated as today. Tribute, routing-key and ARQ hashes move to SHA-384 with
+  Phase 2's width change.
 
 ## Open decisions
 
-1. **ML-KEM-768 or ML-KEM-1024.** 768 is the common default (Category 3). 1024 costs about 400 extra bytes per
-   message and buys Category 5.
-2. **ML-DSA-44, -65 or -87.** 65 is assumed above. 44 saves about 1.5 kB per signature, but QR still does not fit,
-   so it does not change the design.
-3. **Ship Phase 1 alone first?** It needs no identity re-issue, so it can go out on its own hard cut.
-4. **Intonation link shape** for Phase 2 (short link + fetch, or something else).
-5. **Catalogue signing** (`AlembicCatalogueSigning`) follows Phase 2 automatically, since it uses the suite.
-   Nothing exchanges it yet (OI-05.2).
+1. **Phases 2 and 3 in one cut?** Both re-issue state that users hold, so combining them saves one disruption.
+2. **Argon2id or PBKDF2.** CNSA 2.0 and FIPS approve PBKDF2, not Argon2id. PBKDF2 is far cheaper to attack with
+   GPUs, so offline Watchword guessing gets easier. Options:
+   - follow CNSA (PBKDF2-HMAC-SHA-512 at a high iteration count); or
+   - keep Argon2id as a documented deviation.
+3. **Browser AES-GCM:** an async AEAD seam over WebCrypto, or a constant-time managed AES-GCM. Either way it lives
+   in the browser suite, so it does not block Phase 1 on native nodes.
