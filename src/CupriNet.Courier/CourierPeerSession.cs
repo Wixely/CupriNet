@@ -14,6 +14,12 @@ namespace CupriNet.Courier;
 /// <summary>A direct, authenticated Arcanum session, independent of the broker and overlay node.</summary>
 public sealed class CourierPeerSession : IAsyncDisposable
 {
+    /// <summary>
+    /// What a message ceiling must leave over a Conduit payload: the author's Seal public key and signature, which
+    /// are most of it, then the Veil's overhead, the transport's tag and the framing.
+    /// </summary>
+    public const int FramingReserve = 8192;
+
     private readonly VesselMux _mux;
     private CourierPeerSession(NoiseConjunctionResult peer, Consecration keys, NodeIdentity identity, ICryptoSuite suite, bool initiator, int maximumPayload)
     {
@@ -55,7 +61,7 @@ public sealed class CourierPeerSession : IAsyncDisposable
             if (localFingerprint.Length != 32 || remoteFingerprint.Length != 32)
                 throw new ArgumentException("A direct session requires both SHA-256 DTLS fingerprints.");
             var messageLimit = vessel is IMessageSizeLimited { MaxMessageBytes: > 0 } sized ? sized.MaxMessageBytes : 262144;
-            if (messageLimit <= 1024) throw new IOException("The direct message limit leaves no room for authenticated content.");
+            if (messageLimit <= FramingReserve) throw new IOException("The direct message limit leaves no room for authenticated content.");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
             if (initiator) await Toll.SolveAsync(vessel, timeout.Token).ConfigureAwait(false);
@@ -78,10 +84,10 @@ public sealed class CourierPeerSession : IAsyncDisposable
                 throw new NoiseConjunctionException("The direct peer sent an invalid session binding.");
             var reader = new CodexReader(their.Value.Payload);
             var ordinal = reader.ReadByte(); var peerBinding = reader.ReadBytes(); var peerLimit = reader.ReadUInt32();
-            if (!CupriMarks.Accepts(CupriMarks.CourierPeer, ordinal) || !reader.End || peerLimit <= 1024
+            if (!CupriMarks.Accepts(CupriMarks.CourierPeer, ordinal) || !reader.End || peerLimit <= FramingReserve
                 || !CryptographicOperations.FixedTimeEquals(peerBinding, binding))
                 throw new NoiseConjunctionException("The direct session is bound to another DTLS connection.");
-            var payloadLimit = (int)Math.Min(ConduitCodec.MaxPayloadBytes, Math.Min((uint)messageLimit, peerLimit) - 1024);
+            var payloadLimit = (int)Math.Min(ConduitCodec.MaxPayloadBytes, Math.Min((uint)messageLimit, peerLimit) - FramingReserve);
             var keys = ArcanumKeys.Derive(channel, suite);
             var consecration = initiator
                 ? await ConsecrationHandshake.InitiateAsync(noise, keys, identity.Sigil, peer.PeerSigil, DateTimeOffset.UtcNow, suite, cancellationToken: timeout.Token).ConfigureAwait(false)

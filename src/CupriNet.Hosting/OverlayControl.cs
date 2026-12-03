@@ -60,9 +60,9 @@ internal static class OverlayControl
     /// </summary>
     public const byte StatusTributeTooLow = 2;
 
-    public const int MaxAugury = 16;
+    public const int MaxAugury = 8;
     public const int MaxLookupGlyphs = 8;
-    public const int MaxLookupDecrees = 16;
+    public const int MaxLookupDecrees = 8;
 
     /// <summary>Cap on the padding a PING may carry or request, so cover traffic can't be turned into an amplifier.</summary>
     public const int MaxPingPad = 4096;

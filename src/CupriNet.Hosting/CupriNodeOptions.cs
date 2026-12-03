@@ -202,7 +202,11 @@ public sealed record CupriNodeOptions
     /// </summary>
     public int EffigyGroupSize { get; init; }
 
-    /// <summary>Upper bound (bytes) on a single Effigy cover message; sizes are drawn skewed-small below it.</summary>
+    /// <summary>
+    /// Upper bound (bytes) on the text a single Effigy cover message stands in for; sizes are drawn skewed-small
+    /// below it. The frame sent is that plus what a real message carries around its text: its author's key and
+    /// signature, and the Veil's overhead.
+    /// </summary>
     public int EffigyMaxMessageBytes { get; init; } = 512;
 
     /// <summary>

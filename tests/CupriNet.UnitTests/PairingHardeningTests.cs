@@ -85,7 +85,7 @@ public class PairingHardeningTests
         var response = await vessel.ReceiveAsync(ct);
 
         var answered = OverlayControl.ParsePeerRecords(response!.Value.Payload, suite).Select(r => r.Sigil).ToList();
-        Assert.Equal(12, answered.Count);
+        Assert.Equal(OverlayControl.MaxAugury, answered.Count); // twelve are known; an answer carries the closest eight
         Assert.Equal(expected, answered); // closest-first to the key that was asked for
     }
 

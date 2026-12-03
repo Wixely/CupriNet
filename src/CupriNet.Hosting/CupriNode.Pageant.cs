@@ -355,7 +355,7 @@ public sealed partial class CupriNode
     {
         try
         {
-            await edge.Vessel.SendAsync(OverlayControl.EffigyStream, new byte[Math.Max(1, bytes)], cancellationToken).ConfigureAwait(false);
+            await edge.Vessel.SendAsync(OverlayControl.EffigyStream, new byte[CoverFrameBytes(bytes)], cancellationToken).ConfigureAwait(false);
             Interlocked.Increment(ref edge.SentFrames);
         }
         catch (OperationCanceledException) { throw; }

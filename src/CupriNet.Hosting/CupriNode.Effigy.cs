@@ -144,7 +144,7 @@ public sealed partial class CupriNode
                 {
                     var (delay, bytes) = shaper.Next(rng, _options.EffigyMaxMessageBytes);
                     await Task.Delay(delay, token).ConfigureAwait(false);
-                    await vessel.SendAsync(OverlayControl.EffigyStream, new byte[Math.Max(1, bytes)], token).ConfigureAwait(false);
+                    await vessel.SendAsync(OverlayControl.EffigyStream, new byte[CoverFrameBytes(bytes)], token).ConfigureAwait(false);
                 }
             }
             catch { /* cancelled or the session closed */ }
@@ -218,11 +218,22 @@ public sealed partial class CupriNode
         }, _lifetime.Token);
     }
 
+    /// <summary>
+    /// The size of a cover frame standing in for a chat message of <paramref name="bytes"/>. A real one carries its
+    /// author's Seal public key and signature and the Veil's nonce, sequence number and tag, and those are most of
+    /// what goes on the wire: a decoy without them would be told from a message by its length alone.
+    /// </summary>
+    private int CoverFrameBytes(int bytes)
+        => Math.Max(1, bytes) + Suite.CompositeSeal.PublicKeySize + Suite.CompositeSeal.SignatureSize + CoverVeilBytes;
+
+    /// <summary>The Veil's nonce (12), sequence number (8) and tag (16).</summary>
+    private const int CoverVeilBytes = 36;
+
     private async Task SendCoverAsync(Effigy effigy, int bytes, CancellationToken cancellationToken)
     {
         try
         {
-            await effigy.Vessel.SendAsync(OverlayControl.EffigyStream, new byte[Math.Max(1, bytes)], cancellationToken).ConfigureAwait(false);
+            await effigy.Vessel.SendAsync(OverlayControl.EffigyStream, new byte[CoverFrameBytes(bytes)], cancellationToken).ConfigureAwait(false);
             Interlocked.Increment(ref effigy.SentFrames);
         }
         catch (OperationCanceledException) { throw; }
