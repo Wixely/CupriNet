@@ -5,7 +5,7 @@ namespace CupriNet.Marks;
 
 /// <summary>
 /// Bridges CupriNet's Alembic crypto seam to CupriMark's signing abstraction, so a catalogue can be
-/// release-signed and verified with the node's own Ed25519 (the Seal) — no second Ed25519 implementation
+/// release-signed and verified with the node's own Seal — no second signature implementation
 /// and no dependency on CupriMark's optional signing companion. CupriMark hands over the exact canonical
 /// bytes; these adapters route them through <see cref="ICryptoSuite"/>.
 /// </summary>

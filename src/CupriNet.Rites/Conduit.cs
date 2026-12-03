@@ -52,7 +52,7 @@ public sealed record ConduitFrame
     /// <summary>The author's Seal public key, when the frame carries an authenticated-authorship envelope.</summary>
     public byte[]? AuthorSealPublicKey { get; init; }
 
-    /// <summary>The author's Ed25519 signature over the frame content (see <see cref="RiteAuthor"/>).</summary>
+    /// <summary>The author's signature over the frame content (see <see cref="RiteAuthor"/>).</summary>
     public byte[]? AuthorSignature { get; init; }
 
     /// <summary>True when the peer ended the conduit at the rite (see <see cref="ConduitFlags.Sealed"/>).</summary>

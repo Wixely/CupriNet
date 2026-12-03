@@ -39,7 +39,7 @@ public sealed record ReliquaryManifest
     /// <summary>The author's Seal public key, when the manifest carries an authenticated-authorship envelope.</summary>
     public byte[]? AuthorSealPublicKey { get; init; }
 
-    /// <summary>The author's Ed25519 signature over the manifest content (see <see cref="RiteAuthor"/>).</summary>
+    /// <summary>The author's signature over the manifest content (see <see cref="RiteAuthor"/>).</summary>
     public byte[]? AuthorSignature { get; init; }
 
     public long TotalBytes
@@ -108,7 +108,7 @@ public static class ReliquaryCodec
         if (fileCount > (ulong)limits.MaxFiles)
             throw new CodexFormatException($"Manifest has {fileCount} files, exceeding the maximum of {limits.MaxFiles}.");
 
-        const int HashSize = 32; // SHA-256
+        const int HashSize = 32; // the leading 32 bytes of SHA-384
         var files = new List<ReliquaryFile>((int)fileCount);
         long totalBytes = 0;
         for (var i = 0UL; i < fileCount; i++)
@@ -129,7 +129,7 @@ public static class ReliquaryCodec
             if (chunkSize <= 0 || chunkSize > limits.MaxChunkSize)
                 throw new CodexFormatException($"Invalid chunk size {chunkSize}.");
             if (fullHash.Length != HashSize)
-                throw new CodexFormatException("File hash is not a 32-byte SHA-256.");
+                throw new CodexFormatException("File hash is not 32 bytes.");
             var expectedChunks = length == 0 ? 0UL : (ulong)((length + chunkSize - 1) / chunkSize);
             if (hashCount != expectedChunks)
                 throw new CodexFormatException($"Chunk count {hashCount} does not match the declared length.");
@@ -145,7 +145,7 @@ public static class ReliquaryCodec
             {
                 var hash = r.ReadBytes().ToArray();
                 if (hash.Length != HashSize)
-                    throw new CodexFormatException("Chunk hash is not a 32-byte SHA-256.");
+                    throw new CodexFormatException("Chunk hash is not 32 bytes.");
                 chunkHashes.Add(hash);
             }
 

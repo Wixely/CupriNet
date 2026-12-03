@@ -42,7 +42,7 @@ public sealed record RiteIdentity(byte[] SealPublicKey, byte[] SealPrivateKey);
 
 /// <summary>
 /// The optional authenticated-authorship envelope shared by all three rites (Epistle, Conduit, Reliquary).
-/// When present it carries the author's Seal public key plus an Ed25519 signature over a domain-separated
+/// When present it carries the author's Seal public key plus a signature over a domain-separated
 /// digest of the rite's canonical content. Because the channel key only proves <em>membership</em> — not
 /// <em>authorship</em> — a relaying member (or the transport) could otherwise forge or rewrite the author
 /// of a message that is passed peer-to-peer. This envelope closes that: the signature binds the author's

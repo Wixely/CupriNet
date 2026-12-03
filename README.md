@@ -47,7 +47,8 @@ Transport (Vessel)   TCP + length-prefixed framing + stream multiplexing · ML-K
 
 - **Mesh-magnet links (Intonations)** — `cuprinet://intone/…`: a signed, expiring bootstrap document
   carrying a node's reachability candidates + a sample of seed peers (and, for a node that accepts browsers,
-  its static WebRTC endpoint parameters). Show it as text or a QR code.
+  its static WebRTC endpoint parameters). It is several kilobytes, so share it as text; for a QR code there is
+  a short link, a *Summons*, that carries only the node's fingerprint and addresses.
 - **NAT traversal** — LAN discovery, NAT-PMP auto port-mapping, mutual-link UDP hole punching, and a
   pure-managed reliable-UDP transport, all behind the transport-agnostic pairing seam.
 - **Tor** — optional onion transport ([CupriTor](https://github.com/Wixely/CupriTor), managed, no native
@@ -108,7 +109,7 @@ await using var node = await CupriNode.CreateAsync(new CupriNodeOptions
     ListenAddress = IPAddress.Any,
 });
 
-// Mint a link to share (QR/paste), or connect to one you received.
+// Mint a link to share (paste; node.SummonUri() is the short one for a QR code), or connect to one you received.
 string link = node.IntoneUri(TimeSpan.FromHours(2), DateTimeOffset.UtcNow);
 var peer = await node.ConjoinAsync(intonation, DateTimeOffset.UtcNow);   // pair + Noise handshake
 

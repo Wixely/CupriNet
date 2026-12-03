@@ -175,7 +175,7 @@ public static class CupriMarks
         ]),
         new Component(ShrineAddress,
         [
-            // v1 — the Signet (32-byte mark) of an L2 Shrine this node hosts, published in its Intonation.
+            // v1 — the Signet (its Sigil) of an L2 Shrine this node hosts, published in its Intonation.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Active),
         ]),
         new Component(Oracle,

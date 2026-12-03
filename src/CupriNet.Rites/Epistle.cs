@@ -21,7 +21,7 @@ public sealed record Epistle
     /// <summary>The author's Seal public key, when the message carries an authenticated-authorship envelope.</summary>
     public byte[]? AuthorSealPublicKey { get; init; }
 
-    /// <summary>The author's Ed25519 signature over the message content (see <see cref="RiteAuthor"/>).</summary>
+    /// <summary>The author's signature over the message content (see <see cref="RiteAuthor"/>).</summary>
     public byte[]? AuthorSignature { get; init; }
 
     /// <summary>Creates a UTF-8 text Epistle with a fresh MessageId.</summary>

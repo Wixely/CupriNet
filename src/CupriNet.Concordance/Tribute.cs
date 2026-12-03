@@ -7,7 +7,7 @@ namespace CupriNet.Concordance;
 
 /// <summary>
 /// Tribute — a Hashcash-style proof of work used to price abusive actions (chiefly channel-advertisement
-/// spam). A solver grinds a nonce so that <c>SHA-256(domain ‖ subject ‖ nonce)</c> has at least a required
+/// spam). A solver grinds a nonce so that <c>SHA-384(domain ‖ subject ‖ nonce)</c> has at least a required
 /// number of leading zero bits; a verifier confirms it with a single hash. The subject binds the proof to a
 /// specific action (e.g. one Decree), so it cannot be transplanted. Difficulty is a <em>local receiver
 /// policy</em> (each node requires what it wants) and is hard-capped, so no party can be forced to grind an
