@@ -68,6 +68,9 @@ public static class CupriMarks
     public const string CourierLinks = "courier-links";
     public const string CourierPeer = "courier-peer";
 
+    /// <summary>The Summons: a short, unsigned link naming a node and its addresses.</summary>
+    public const string Summons = "summons";
+
     /// <summary>The RelayRoute (how to reach a node through a Ferryman, published in an Intonation) block component.</summary>
     public const string RelayRoute = "relay-route";
 
@@ -114,28 +117,36 @@ public static class CupriMarks
             // v1 — the signed, epoch-scoped channel advertisement document. Buried: its signature named no document type.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the same advert, signed under the label cuprinet/decree/v2.
-            new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
+            new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
+            // v3 — signed with the composite Seal (Ed25519 and ML-DSA-87). A document signed by Ed25519 alone is refused.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(Intonation,
         [
             // v1 — the signed connection link (inviter identity, beacons, litany, severance). Buried: its signature named no document type.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the same link, signed under the label cuprinet/intonation/v2.
-            new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
+            new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
+            // v3 — signed with the composite Seal (Ed25519 and ML-DSA-87). A document signed by Ed25519 alone is refused.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(ChannelDescriptor,
         [
             // v1 — the founding owner-signed channel root (Reign 0). Buried: its signature named no document type.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the same root, signed under the label cuprinet/channel-descriptor/v2.
-            new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
+            new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
+            // v3 — signed with the composite Seal (Ed25519 and ML-DSA-87). A document signed by Ed25519 alone is refused.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(Investiture,
         [
             // v1 — the owner-signed membership credential. Buried: its signature named no document type.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the same credential, signed under the label cuprinet/investiture/v2.
-            new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
+            new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
+            // v3 — signed with the composite Seal (Ed25519 and ML-DSA-87). A document signed by Ed25519 alone is refused.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(Toll,
         [
@@ -147,7 +158,9 @@ public static class CupriMarks
             // v1 — the signed LAN broadcast advertising identity, network, and listen port. Buried: its signature named no document type.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the same announcement, signed under the label cuprinet/lan-presence/v2.
-            new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
+            new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
+            // v3 — signed with the composite Seal (Ed25519 and ML-DSA-87). A document signed by Ed25519 alone is refused.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(KnownPeer,
         [
@@ -186,6 +199,11 @@ public static class CupriMarks
             // hash of a per-relay rendezvous key and signs over the connection's handshake hash, and a requester
             // pays a Tribute over its own. (What came before carried no version, reserved under a hash of the
             // Sigil, signed with the Seal, and priced nothing.)
+            new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Active),
+        ]),
+        new Component(Summons,
+        [
+            // v1 — a network name, a Sigil and up to four beacons. Not signed: the Conjunction pins the Sigil.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Active),
         ]),
         new Component(RelayRoute,

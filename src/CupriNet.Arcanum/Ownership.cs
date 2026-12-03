@@ -75,8 +75,8 @@ public sealed record OwnershipState(byte[] CurrentOwnerPublicKey, ulong Reign);
 /// <summary>Serialization, signing, verification, and chain resolution for Arcanum ownership.</summary>
 public static class Ownership
 {
-    public const byte DescriptorVersion = 2;
-    public const byte InvestitureVersion = 2;
+    public const byte DescriptorVersion = 3;
+    public const byte InvestitureVersion = 3;
 
     /// <summary>The ChannelId for a channel is its Ascendant.</summary>
     public static byte[] ChannelId(ArcanumKeys keys)

@@ -57,8 +57,9 @@ public interface ICryptoSuite
     SealKeyPair GenerateSeal();
 
     /// <summary>
-    /// The composite Seal: an Ed25519 key and an ML-DSA-87 key held as one, signing with both. A signature verifies
-    /// only if both halves do, so it holds as long as either algorithm does.
+    /// The Seal's scheme: an Ed25519 key and an ML-DSA-87 key held as one, signing with both. A signature verifies
+    /// only if both halves do, so it holds as long as either algorithm does. <see cref="CreateSigner"/>,
+    /// <see cref="GenerateSeal"/> and <see cref="Verifier"/> are this scheme; it is here for its sizes.
     /// </summary>
     ISealScheme CompositeSeal { get; }
 }

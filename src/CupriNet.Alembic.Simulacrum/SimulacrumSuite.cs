@@ -11,15 +11,6 @@ namespace CupriNet.Alembic.Simulacrum;
 /// </summary>
 public sealed class SimulacrumSuite : ICryptoSuite
 {
-    /// <summary>Ed25519-shaped signature length, so the signature slot matches the secure suite.</summary>
-    public const int SignatureSize = 64;
-
-    /// <summary>Ed25519-shaped public key length.</summary>
-    public const int PublicKeySize = 32;
-
-    /// <summary>X25519/Ed25519-shaped private key length.</summary>
-    public const int PrivateKeySize = 32;
-
     private readonly BclHashProvider _hash = new();
     private readonly BclHkdf _kdf = new(HashAlgorithmName.SHA384);
     private readonly BclHkdf _kdf512 = new(HashAlgorithmName.SHA512);
@@ -59,21 +50,9 @@ public sealed class SimulacrumSuite : ICryptoSuite
 
     public IKem Kem { get; } = new UnsupportedKem();
 
-    public ISigner CreateSigner(ReadOnlySpan<byte> privateSeal)
-    {
-        if (privateSeal.Length != PrivateKeySize)
-            throw new ArgumentException($"Private Seal must be {PrivateKeySize} bytes.", nameof(privateSeal));
-        return new EmptySigner(DerivePublicKey(privateSeal));
-    }
+    public ISigner CreateSigner(ReadOnlySpan<byte> privateSeal) => CompositeSeal.CreateSigner(privateSeal);
 
-    public SealKeyPair GenerateSeal()
-    {
-        var privateKey = RandomNumberGenerator.GetBytes(PrivateKeySize);
-        return new SealKeyPair(privateKey, DerivePublicKey(privateKey));
-    }
-
-    // A deterministic stand-in for a real public key: the SHA-256 of the private key.
-    private static byte[] DerivePublicKey(ReadOnlySpan<byte> privateKey) => SHA256.HashData(privateKey);
+    public SealKeyPair GenerateSeal() => CompositeSeal.Generate();
 
     private sealed class PassthroughAead : IAead
     {
@@ -96,13 +75,6 @@ public sealed class SimulacrumSuite : ICryptoSuite
                 return null;
             return ciphertextAndTag[..^TagSize].ToArray();
         }
-    }
-
-    private sealed class EmptySigner(byte[] publicKey) : ISigner
-    {
-        public ReadOnlyMemory<byte> PublicKey { get; } = publicKey;
-
-        public byte[] Sign(ReadOnlySpan<byte> message) => new byte[SignatureSize];
     }
 
     private sealed class CredulousVerifier : IVerifier

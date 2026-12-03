@@ -106,7 +106,7 @@ public class CompositeSealTests
         var signature = seal.CreateSigner(pair.PrivateKey).Sign(message);
 
         // The first 64 bytes verify as plain Ed25519 under the first 32 bytes of the key.
-        Assert.True(suite.Verifier.Verify(message, signature.AsSpan(0, 64), pair.PublicKey.AsSpan(0, 32)));
+        Assert.True(Org.BouncyCastle.Math.EC.Rfc8032.Ed25519.Verify(signature, 0, pair.PublicKey, 0, message, 0, message.Length));
 
         // The rest verifies as pure ML-DSA-87 with an empty context under the rest of the key.
         var verifier = new MLDsaSigner(MLDsa, deterministic: false);

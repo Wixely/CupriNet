@@ -117,7 +117,7 @@ public sealed record CourierInvitation(byte[] PeerPublicKey, CourierBrokerLink B
         var (body, signature) = LinkEncoding.Parse(uri, Prefix);
         var r = LinkEncoding.Reader(body);
         var key = r.ReadBytes().ToArray();
-        var broker = CourierBrokerLink.Parse(r.ReadString());
+        var broker = CourierBrokerLink.Parse(CourierBrokerLink.Prefix + Base64Url.EncodeToString(r.ReadBytes()));
         var handle = r.ReadBytes().ToArray();
         var code = r.ReadString();
         var issuedWire = r.ReadUInt64();
@@ -134,7 +134,7 @@ public sealed record CourierInvitation(byte[] PeerPublicKey, CourierBrokerLink B
     {
         var w = LinkEncoding.Writer();
         w.WriteBytes(PeerPublicKey);
-        w.WriteString(Broker.ToUri());
+        w.WriteBytes(Base64Url.DecodeFromChars(Broker.ToUri().AsSpan(CourierBrokerLink.Prefix.Length)));
         w.WriteBytes(Handle);
         w.WriteString(ChannelCode);
         w.WriteUInt64(checked((ulong)IssuedAtUnix));
@@ -144,7 +144,7 @@ public sealed record CourierInvitation(byte[] PeerPublicKey, CourierBrokerLink B
 
     private void CheckShape(DateTimeOffset now)
     {
-        if (PeerPublicKey is not { Length: 32 } || Handle is not { Length: CourierProtocol.HandleSize }
+        if (PeerPublicKey is not { Length: > 0 and <= SealLimits.MaxPublicKeyBytes } || Handle is not { Length: CourierProtocol.HandleSize }
             || ChannelCode.Length > 512 || !Watchword.TryParse(ChannelCode, out _)
             || !LinkEncoding.ValidTimes(IssuedAtUnix, ExpiresAtUnix, now)
             || ExpiresAtUnix > Broker.Endpoint.SeveranceUnix)
@@ -201,7 +201,7 @@ internal static class LinkEncoding
         var r = new CodexReader(wire);
         var body = r.ReadBytes().ToArray();
         var signature = r.ReadBytes().ToArray();
-        if (signature.Length != 64 || !r.End) throw new CodexFormatException("Invalid Courier signature envelope.");
+        if (signature.Length is 0 or > SealLimits.MaxSignatureBytes || !r.End) throw new CodexFormatException("Invalid Courier signature envelope.");
         return (body, signature);
     }
 }

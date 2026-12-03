@@ -17,8 +17,8 @@ namespace CupriNet.Alembic.BouncyCastle;
 /// The secure crypto suite: a 100% managed, MIT-compatible implementation over BouncyCastle. This is
 /// what replaces the Simulacrum at the Tempering (Phase 1b). It provides AES-256-GCM authenticated
 /// encryption, ML-KEM-1024 key encapsulation, the composite Seal, and Argon2id and PBKDF2 password
-/// hardening; hashing and HKDF reuse the BCL primitives from CupriNet.Alembic. Wire shapes (32-byte keys, 12-byte nonce, 16-byte tag,
-/// 64-byte signature) match the Simulacrum, so swapping suites changes no frame layouts.
+/// hardening; hashing and HKDF reuse the BCL primitives from CupriNet.Alembic. Wire shapes match the Simulacrum,
+/// so swapping suites changes no frame layouts.
 /// </summary>
 public sealed class BouncyCastleSuite : ICryptoSuite
 {
@@ -49,25 +49,22 @@ public sealed class BouncyCastleSuite : ICryptoSuite
 
     public ISealScheme CompositeSeal { get; } = new Ed25519MLDsa87Seal();
 
-    public IVerifier Verifier { get; } = new Ed25519Verifier();
+    public IVerifier Verifier { get; }
+
+    public BouncyCastleSuite() => Verifier = new SchemeVerifier(CompositeSeal);
 
     public IKeyAgreement Agreement { get; } = new X25519KeyAgreement();
 
     public IKem Kem { get; } = new MLKem1024();
 
-    public ISigner CreateSigner(ReadOnlySpan<byte> privateSeal)
-    {
-        if (privateSeal.Length != Ed25519.SecretKeySize)
-            throw new ArgumentException($"Private Seal must be {Ed25519.SecretKeySize} bytes.", nameof(privateSeal));
-        return new Ed25519SignerImpl(privateSeal.ToArray());
-    }
+    public ISigner CreateSigner(ReadOnlySpan<byte> privateSeal) => CompositeSeal.CreateSigner(privateSeal);
 
-    public SealKeyPair GenerateSeal()
+    public SealKeyPair GenerateSeal() => CompositeSeal.Generate();
+
+    private sealed class SchemeVerifier(ISealScheme scheme) : IVerifier
     {
-        var privateKey = RandomNumberGenerator.GetBytes(Ed25519.SecretKeySize);
-        var publicKey = new byte[Ed25519.PublicKeySize];
-        Ed25519.GeneratePublicKey(privateKey, 0, publicKey, 0);
-        return new SealKeyPair(privateKey, publicKey);
+        public bool Verify(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature, ReadOnlySpan<byte> publicKey)
+            => scheme.Verify(message, signature, publicKey);
     }
 
     /// <summary>
@@ -162,40 +159,6 @@ public sealed class BouncyCastleSuite : ICryptoSuite
                 postQuantum.CopyTo(signature, Ed25519.SignatureSize);
                 return signature;
             }
-        }
-    }
-
-    private sealed class Ed25519SignerImpl : ISigner
-    {
-        private readonly byte[] _privateKey;
-
-        public Ed25519SignerImpl(byte[] privateKey)
-        {
-            _privateKey = privateKey;
-            var publicKey = new byte[Ed25519.PublicKeySize];
-            Ed25519.GeneratePublicKey(privateKey, 0, publicKey, 0);
-            PublicKey = publicKey;
-        }
-
-        public ReadOnlyMemory<byte> PublicKey { get; }
-
-        public byte[] Sign(ReadOnlySpan<byte> message)
-        {
-            var m = message.ToArray();
-            var signature = new byte[Ed25519.SignatureSize];
-            Ed25519.Sign(_privateKey, 0, m, 0, m.Length, signature, 0);
-            return signature;
-        }
-    }
-
-    private sealed class Ed25519Verifier : IVerifier
-    {
-        public bool Verify(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature, ReadOnlySpan<byte> publicKey)
-        {
-            if (signature.Length != Ed25519.SignatureSize || publicKey.Length != Ed25519.PublicKeySize)
-                return false;
-            var m = message.ToArray();
-            return Ed25519.Verify(signature.ToArray(), 0, publicKey.ToArray(), 0, m, 0, m.Length);
         }
     }
 

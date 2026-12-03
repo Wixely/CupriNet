@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using CupriNet.Alembic;
 using CupriNet.Codex;
 using CupriNet.Marks;
 
@@ -86,7 +87,7 @@ internal static class CourierProtocol
         var frame = verb switch
         {
             CourierVerb.Hello => new(verb, Difficulty: r.ReadByte()),
-            CourierVerb.Reserve => new(verb, Handle: Fixed(ref r, HandleSize), Key: Fixed(ref r, 32), Signature: Fixed(ref r, 64), Tribute: Bounded(ref r, 64)),
+            CourierVerb.Reserve => new(verb, Handle: Fixed(ref r, HandleSize), Key: Bounded(ref r, SealLimits.MaxPublicKeyBytes), Signature: Bounded(ref r, SealLimits.MaxSignatureBytes), Tribute: Bounded(ref r, 64)),
             CourierVerb.Reserved => new(verb, Status: Status(ref r)),
             CourierVerb.Request => new(verb, Handle: Fixed(ref r, HandleSize), Description: CourierDescription.Decode(r.ReadBytes()), Tribute: Bounded(ref r, 64)),
             CourierVerb.Notify => new(verb, Attempt: Fixed(ref r, AttemptSize), Description: CourierDescription.Decode(r.ReadBytes())),

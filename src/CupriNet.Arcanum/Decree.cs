@@ -38,7 +38,7 @@ public sealed record Decree
 /// <summary>Canonical serialization for <see cref="Decree"/> (signed body + signature envelope).</summary>
 public static class DecreeCodec
 {
-    public const byte CurrentVersion = 2;
+    public const byte CurrentVersion = 3;
     public const int MaxEndpoints = 8;
 
     public static byte[] EncodeBody(Decree decree)

@@ -82,20 +82,20 @@ public class CupriMarksTests
     [Fact]
     public void Decree_AcceptsSupportedVersion_RejectsUnknownOrZero()
     {
-        Assert.Equal(2, (int)CupriMarks.Supported(CupriMarks.Decree).Max);
-        Assert.True(CupriMarks.Accepts(CupriMarks.Decree, 2));   // current
-        Assert.False(CupriMarks.Accepts(CupriMarks.Decree, 1));  // buried — its signature named no document type
-        Assert.False(CupriMarks.Accepts(CupriMarks.Decree, 3));  // too new — not in our catalogue
+        Assert.Equal(3, (int)CupriMarks.Supported(CupriMarks.Decree).Max);
+        Assert.True(CupriMarks.Accepts(CupriMarks.Decree, 3));   // current
+        Assert.False(CupriMarks.Accepts(CupriMarks.Decree, 2));  // buried — signed by Ed25519 alone
+        Assert.False(CupriMarks.Accepts(CupriMarks.Decree, 4));  // too new — not in our catalogue
         Assert.False(CupriMarks.Accepts(CupriMarks.Decree, 0));  // not a real version
     }
 
     [Fact]
     public void Intonation_AcceptsSupportedVersion_RejectsUnknown()
     {
-        Assert.Equal(2, (int)CupriMarks.Supported(CupriMarks.Intonation).Max);
-        Assert.True(CupriMarks.Accepts(CupriMarks.Intonation, 2));
-        Assert.False(CupriMarks.Accepts(CupriMarks.Intonation, 1)); // buried — its signature named no document type
-        Assert.False(CupriMarks.Accepts(CupriMarks.Intonation, 3));
+        Assert.Equal(3, (int)CupriMarks.Supported(CupriMarks.Intonation).Max);
+        Assert.True(CupriMarks.Accepts(CupriMarks.Intonation, 3));
+        Assert.False(CupriMarks.Accepts(CupriMarks.Intonation, 2)); // buried — signed by Ed25519 alone
+        Assert.False(CupriMarks.Accepts(CupriMarks.Intonation, 4));
     }
 
     [Fact]
@@ -103,10 +103,10 @@ public class CupriMarksTests
     {
         foreach (var component in new[] { CupriMarks.ChannelDescriptor, CupriMarks.Investiture })
         {
-            Assert.Equal(2, (int)CupriMarks.Supported(component).Max);
-            Assert.True(CupriMarks.Accepts(component, 2));
-            Assert.False(CupriMarks.Accepts(component, 1)); // buried — its signature named no document type
-            Assert.False(CupriMarks.Accepts(component, 3));
+            Assert.Equal(3, (int)CupriMarks.Supported(component).Max);
+            Assert.True(CupriMarks.Accepts(component, 3));
+            Assert.False(CupriMarks.Accepts(component, 2)); // buried — signed by Ed25519 alone
+            Assert.False(CupriMarks.Accepts(component, 4));
         }
     }
 
@@ -127,10 +127,10 @@ public class CupriMarksTests
     [Fact]
     public void LanPresence_AcceptsTheLabelledVersion_AndNoOther()
     {
-        Assert.Equal(2, (int)CupriMarks.Supported(CupriMarks.LanPresence).Max);
-        Assert.True(CupriMarks.Accepts(CupriMarks.LanPresence, 2));
-        Assert.False(CupriMarks.Accepts(CupriMarks.LanPresence, 1)); // buried — its signature named no document type
-        Assert.False(CupriMarks.Accepts(CupriMarks.LanPresence, 3));
+        Assert.Equal(3, (int)CupriMarks.Supported(CupriMarks.LanPresence).Max);
+        Assert.True(CupriMarks.Accepts(CupriMarks.LanPresence, 3));
+        Assert.False(CupriMarks.Accepts(CupriMarks.LanPresence, 2)); // buried — signed by Ed25519 alone
+        Assert.False(CupriMarks.Accepts(CupriMarks.LanPresence, 4));
     }
 
     [Fact]

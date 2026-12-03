@@ -449,7 +449,7 @@ public partial class MainWindow : Window
         {
             var link = _chat.GenerateLink();
             _linkBox.Text = link;
-            _qrImage.Source = QrCodeGenerator.Create(link);
+            _qrImage.Source = QrCodeGenerator.Create(_chat.GenerateShortLink()); // a signed link is too long for a QR code
             _copyLinkButton.IsVisible = true;
             _refreshLinkButton.IsVisible = true; // reachability/beacons can change; let the user regenerate
         }

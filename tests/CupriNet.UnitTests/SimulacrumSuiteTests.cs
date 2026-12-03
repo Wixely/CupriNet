@@ -59,7 +59,7 @@ public class SimulacrumSuiteTests
         var signer = suite.CreateSigner(seal.PrivateKey);
 
         var signature = signer.Sign("hello"u8);
-        Assert.Equal(SimulacrumSuite.SignatureSize, signature.Length);
+        Assert.Equal(suite.CompositeSeal.SignatureSize, signature.Length);
 
         // The credulous verifier accepts anything — this is what the secure suite must later reject.
         Assert.True(suite.Verifier.Verify("hello"u8, signature, signer.PublicKey.Span));

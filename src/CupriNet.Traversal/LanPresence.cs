@@ -36,7 +36,7 @@ public sealed record LanPresence
 /// <summary>Canonical serialization for <see cref="LanPresence"/> (signed body + signature envelope).</summary>
 public static class LanPresenceCodec
 {
-    public const byte CurrentVersion = 2;
+    public const byte CurrentVersion = 3;
 
     public static byte[] EncodeBody(LanPresence presence)
     {

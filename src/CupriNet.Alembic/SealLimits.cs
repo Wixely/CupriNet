@@ -7,9 +7,9 @@ namespace CupriNet.Alembic;
 /// </summary>
 public static class SealLimits
 {
-    /// <summary>Ceiling on a Seal public key, in bytes. An Ed25519 key is 32.</summary>
-    public const int MaxPublicKeyBytes = 64;
+    /// <summary>Ceiling on a Seal public key, in bytes: an Ed25519 key (32) and an ML-DSA-87 key (2592).</summary>
+    public const int MaxPublicKeyBytes = 32 + 2592;
 
-    /// <summary>Ceiling on a Seal signature, in bytes. An Ed25519 signature is 64.</summary>
-    public const int MaxSignatureBytes = 128;
+    /// <summary>Ceiling on a Seal signature, in bytes: an Ed25519 signature (64) and an ML-DSA-87 one (4627).</summary>
+    public const int MaxSignatureBytes = 64 + 4627;
 }
