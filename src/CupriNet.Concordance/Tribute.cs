@@ -36,11 +36,11 @@ public static class Tribute
         subject.CopyTo(buffer.AsSpan(Domain.Length));
         var nonce = buffer.AsSpan(Domain.Length + subject.Length, NonceSize);
 
-        Span<byte> hash = stackalloc byte[32];
+        Span<byte> hash = stackalloc byte[48];
         for (ulong counter = 0; ; counter++)
         {
             BinaryPrimitives.WriteUInt64BigEndian(nonce, counter);
-            SHA256.HashData(buffer, hash);
+            SHA384.HashData(buffer, hash);
             if (LeadingZeroBits(hash) >= difficulty)
                 return nonce.ToArray();
             if ((counter & 0xFFFF) == 0)
@@ -60,8 +60,8 @@ public static class Tribute
         subject.CopyTo(buffer.AsSpan(Domain.Length));
         nonce.CopyTo(buffer.AsSpan(Domain.Length + subject.Length));
 
-        Span<byte> hash = stackalloc byte[32];
-        SHA256.HashData(buffer, hash);
+        Span<byte> hash = stackalloc byte[48];
+        SHA384.HashData(buffer, hash);
         return LeadingZeroBits(hash) >= requiredDifficulty;
     }
 

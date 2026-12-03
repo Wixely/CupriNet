@@ -71,7 +71,7 @@ public sealed class CourierPeerSession : IAsyncDisposable
             w.WriteString("cuprinet/courier/dtls-binding/v1");
             w.WriteBytes(initiator ? localFingerprint : remoteFingerprint);
             w.WriteBytes(initiator ? remoteFingerprint : localFingerprint);
-            var binding = SHA256.HashData(w.ToArray());
+            var binding = ShortDigest.Of(w.ToArray());
             var version = checked((byte)CupriMarks.Supported(CupriMarks.CourierPeer).Max);
             var hello = new CodexWriter(); hello.WriteByte(version); hello.WriteBytes(binding); hello.WriteUInt32((uint)messageLimit);
             await noise.SendAsync(6, hello.ToArray(), timeout.Token).ConfigureAwait(false);

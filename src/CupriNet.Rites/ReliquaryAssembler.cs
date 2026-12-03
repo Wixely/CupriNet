@@ -46,7 +46,7 @@ public sealed class ReliquaryAssembler
             return false;
         if (data.Length != ExpectedChunkLength(index))
             return false;
-        if (!_suite.Hash.Sha256(data).AsSpan().SequenceEqual(_file.ChunkHashes[index]))
+        if (!CupriNet.Abstractions.ShortDigest.Of(data).AsSpan().SequenceEqual(_file.ChunkHashes[index]))
             return false;
 
         if (_chunks[index] is null)
@@ -72,7 +72,7 @@ public sealed class ReliquaryAssembler
             offset += chunk.Length;
         }
 
-        if (!_suite.Hash.Sha256(buffer).AsSpan().SequenceEqual(_file.FullHash))
+        if (!CupriNet.Abstractions.ShortDigest.Of(buffer).AsSpan().SequenceEqual(_file.FullHash))
             throw new ReliquaryException("Assembled file failed whole-file hash verification.");
 
         return buffer;

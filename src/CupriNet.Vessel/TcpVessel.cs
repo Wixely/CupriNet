@@ -81,14 +81,14 @@ public static class UdpVessel
 
     /// <summary>
     /// The connection id two ends derive from a session id they both already hold — the nonce of a hole punch:
-    /// the first 8 bytes, big-endian, of <c>SHA-256("cuprinet/arq/connection/v1" ‖ sessionId)</c>.
+    /// the first 8 bytes, big-endian, of <c>SHA-384("cuprinet/arq/connection/v1" ‖ sessionId)</c>.
     /// </summary>
     public static ulong ConnectionIdFor(ReadOnlySpan<byte> sessionId)
     {
         var input = new byte[ConnectionLabel.Length + sessionId.Length];
         ConnectionLabel.CopyTo(input, 0);
         sessionId.CopyTo(input.AsSpan(ConnectionLabel.Length));
-        return System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(System.Security.Cryptography.SHA256.HashData(input));
+        return System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(System.Security.Cryptography.SHA384.HashData(input));
     }
 
     /// <summary>A fresh random connection id, for the dialling side of a listener.</summary>

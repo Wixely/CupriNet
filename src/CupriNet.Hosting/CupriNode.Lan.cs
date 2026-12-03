@@ -142,7 +142,7 @@ public sealed partial class CupriNode
         var buffer = new byte[lo.Span.Length + hi.Span.Length];
         lo.Span.CopyTo(buffer);
         hi.Span.CopyTo(buffer.AsSpan(lo.Span.Length));
-        return SHA256.HashData(buffer)[..16];
+        return SHA384.HashData(buffer)[..16];
     }
 
     // ---- Automatic port mapping (NAT-PMP) ------------------------------------------------------

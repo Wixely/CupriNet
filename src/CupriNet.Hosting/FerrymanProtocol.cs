@@ -51,7 +51,7 @@ internal static class FerrymanProtocol
         var buf = new byte[DomainHandle.Length + rendezvousPublicKey.Length];
         DomainHandle.CopyTo(buf, 0);
         rendezvousPublicKey.CopyTo(buf.AsSpan(DomainHandle.Length));
-        return SHA256.HashData(buf)[..HandleSize];
+        return SHA384.HashData(buf)[..HandleSize];
     }
 
     private static readonly byte[] DomainHandle = "cuprinet/ferryman/handle/v2"u8.ToArray();

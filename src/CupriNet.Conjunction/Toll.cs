@@ -118,8 +118,8 @@ public static class Toll
         Span<byte> message = stackalloc byte[address.Length + 8];
         address.CopyTo(message);
         BinaryPrimitives.WriteInt64BigEndian(message[address.Length..], issuedAt);
-        Span<byte> mac = stackalloc byte[32];
-        HMACSHA256.HashData(secret, message, mac);
+        Span<byte> mac = stackalloc byte[48];
+        HMACSHA384.HashData(secret, message, mac);
         return mac[..CookieSize].ToArray();
     }
 

@@ -96,6 +96,6 @@ public static class RiteAuthor
         var buffer = new byte[prefix.Length + content.Length];
         prefix.CopyTo(buffer, 0);
         content.CopyTo(buffer.AsSpan(prefix.Length));
-        return SHA256.HashData(buffer);
+        return SHA384.HashData(buffer);
     }
 }

@@ -1418,7 +1418,7 @@ public sealed class ChatService : IAsyncDisposable
     private static Watchword ChannelFromName(string name)
     {
         var seed = Encoding.UTF8.GetBytes("cuprichatlite/channel/" + name.ToLowerInvariant());
-        var salt = SHA256.HashData(seed).AsSpan(0, 16).ToArray();
+        var salt = SHA384.HashData(seed).AsSpan(0, 16).ToArray();
         var code = $"channel#{Base64Url.EncodeToString(salt)}";
         if (!Watchword.TryParse(code, out var watchword))
             throw new InvalidOperationException("Failed to derive the channel watchword.");

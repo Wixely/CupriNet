@@ -33,6 +33,22 @@ public class SymmetricLayerTests
     }
 
     [Fact]
+    public void ProtocolHashes_AreSha384()
+    {
+        var token = RandomNumberGenerator.GetBytes(40);
+
+        // Where a value has 32 bytes to live in, it is SHA-384 cut to 32.
+        Assert.Equal(SHA384.HashData(token)[..32], CupriNet.Abstractions.ShortDigest.Of(token));
+        Assert.Equal(SHA384.HashData(token)[..32], CupriNet.Concordance.RoutingKey.FromToken(token).Span.ToArray());
+
+        // A Tribute is ground over SHA-384("cuprinet/tribute/v1" ‖ subject ‖ nonce).
+        var nonce = CupriNet.Concordance.Tribute.Solve(token, 8);
+        byte[] ground = [.. "cuprinet/tribute/v1"u8, .. token, .. nonce];
+        Assert.True(CupriNet.Concordance.Tribute.LeadingZeroBits(SHA384.HashData(ground)) >= 8);
+        Assert.True(CupriNet.Concordance.Tribute.Verify(token, nonce, 8));
+    }
+
+    [Fact]
     public void StoredData_IsWrittenInTheCurrentFormat()
     {
         var suite = CryptoSuites.Secure();

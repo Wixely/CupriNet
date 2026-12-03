@@ -748,7 +748,7 @@ public sealed partial class CupriNode : IAsyncDisposable
         w.WriteString(asInitiator ? "initiator" : "responder");
         w.WriteBytes(channelId);
         w.WriteBytes(sessionKey);
-        return Suite.Hash.Sha256(w.ToArray());
+        return Suite.Hash.Sha384(w.ToArray());
     }
 
     private byte[] BuildAdmissionClaim(RiteIdentity persona, ChannelDescriptor descriptor, Investiture? myInvestiture, byte[] commitment)

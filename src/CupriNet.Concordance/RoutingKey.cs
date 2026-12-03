@@ -30,11 +30,11 @@ public readonly struct RoutingKey : IEquatable<RoutingKey>
         var buffer = new byte[AscendantDomain.Length + sealPublicKey.Length];
         AscendantDomain.CopyTo(buffer, 0);
         sealPublicKey.CopyTo(buffer.AsSpan(AscendantDomain.Length));
-        return new RoutingKey(SHA256.HashData(buffer));
+        return new RoutingKey(CupriNet.Abstractions.ShortDigest.Of(buffer));
     }
 
     /// <summary>The routing coordinate of an opaque lookup token (e.g. a channel Glyph).</summary>
-    public static RoutingKey FromToken(ReadOnlySpan<byte> token) => new(SHA256.HashData(token));
+    public static RoutingKey FromToken(ReadOnlySpan<byte> token) => new(CupriNet.Abstractions.ShortDigest.Of(token));
 
     /// <summary>The XOR distance between this key and another (smaller = closer).</summary>
     public XorDistance DistanceTo(RoutingKey other)

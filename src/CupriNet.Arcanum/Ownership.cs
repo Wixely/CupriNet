@@ -282,9 +282,9 @@ public static class Ownership
         return draft with { Signature = signature };
     }
 
-    public static byte[] HashOf(ChannelDescriptor d, ICryptoSuite suite) => suite.Hash.Sha256(DescriptorBody(d));
+    public static byte[] HashOf(ChannelDescriptor d, ICryptoSuite suite) => suite.Hash.Sha384(DescriptorBody(d));
 
-    public static byte[] HashOf(AscensionLink link, ICryptoSuite suite) => suite.Hash.Sha256(AscensionBody(link));
+    public static byte[] HashOf(AscensionLink link, ICryptoSuite suite) => suite.Hash.Sha384(AscensionBody(link));
 
     /// <summary>
     /// Validates a linear ownership chain and returns its head. Throws on a broken hash link, a
