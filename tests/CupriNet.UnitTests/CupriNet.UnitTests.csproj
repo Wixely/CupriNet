@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\CupriNet.Abstractions\CupriNet.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\CupriNet.Courier\CupriNet.Courier.csproj" />
     <ProjectReference Include="..\..\src\CupriNet.Alembic\CupriNet.Alembic.csproj" />
     <ProjectReference Include="..\..\src\CupriNet.Alembic.Simulacrum\CupriNet.Alembic.Simulacrum.csproj" />
     <ProjectReference Include="..\..\src\CupriNet.Alembic.BouncyCastle\CupriNet.Alembic.BouncyCastle.csproj" />

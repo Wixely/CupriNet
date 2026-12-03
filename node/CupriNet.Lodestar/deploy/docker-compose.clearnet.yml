@@ -21,6 +21,9 @@ services:
     ports:
       - "43820:43820"      # overlay (peers connect here) — must be reachable at your PublicHost
       - "43820:43820/udp"  # WebRTC entry point for browser clients (on by default) — same number, UDP
+      # For opted-in browser peer coordination and address discovery, also publish:
+      # - "43821:43821/udp"
+      # - "3478:3478/udp"
       - "8080:8080"        # status page
     volumes:
       - lodestar-data:/data   # hot path: identity, master key, known peers, lodestar.link
@@ -33,6 +36,10 @@ services:
       # CUPRINET_LODESTAR_AdvertisedAddresses__0: "203.0.113.9"
       # CUPRINET_LODESTAR_AdvertisedAddresses__1: "198.51.100.7:43820"
       CUPRINET_LODESTAR_EnableWeb: "true"
+      # CUPRINET_LODESTAR_EnableCourier: "true"
+      # CUPRINET_LODESTAR_CourierPort: "43821"
+      # CUPRINET_LODESTAR_EnableStunDiscovery: "true"
+      # CUPRINET_LODESTAR_StunPort: "3478"
       # Browser WebRTC entry point is ON by default (UDP, same port as the overlay; published above). Tune or disable:
       # CUPRINET_LODESTAR_EnableWebRtc: "false"
       # CUPRINET_LODESTAR_WebRtcPort: "43820"              # defaults to ListenPort; set a stable, reachable UDP port

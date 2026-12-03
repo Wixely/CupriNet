@@ -149,6 +149,15 @@ public sealed class LodestarOptions
     /// listener on the same number). Set a stable, reachable port for a public node. 0 = an OS-assigned ephemeral port.</summary>
     public int? WebRtcPort { get; set; }
 
+    /// <summary>Opt in to browser peer coordination on a separate UDP endpoint. Ignored in Tor-only mode.</summary>
+    public bool EnableCourier { get; set; }
+    public int CourierPort { get; set; } = 43821;
+    /// <summary>Explicit STUN discovery providers to include in the signed Courier advertisement.</summary>
+    public List<string> CourierStunServers { get; set; } = new();
+    /// <summary>Serve bounded public STUN Binding responses, without peer forwarding. Off by default.</summary>
+    public bool EnableStunDiscovery { get; set; }
+    public int StunPort { get; set; } = 3478;
+
     /// <summary>Ask the home gateway (NAT-PMP) to forward the listen port. Off by default — servers usually have a public IP.</summary>
     public bool EnablePortMapping { get; set; }
 

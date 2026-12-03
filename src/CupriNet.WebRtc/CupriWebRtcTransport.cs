@@ -21,6 +21,7 @@ public sealed class CupriWebRtcTransport : IWebRtcTransport
     private readonly CancellationTokenSource _cts = new();
     private CancellationTokenSource? _linked;
     private Task? _run;
+    private int _disposed;
 
     /// <summary>Binds a WebRTC listener on <paramref name="bind"/> (use port 0 to let the OS choose). ICE credentials
     /// are generated fresh; an Intonation is a short-lived snapshot, so stable creds across restarts aren't needed.
@@ -96,6 +97,7 @@ public sealed class CupriWebRtcTransport : IWebRtcTransport
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         await _cts.CancelAsync().ConfigureAwait(false);
         await _listener.DisposeAsync().ConfigureAwait(false);
         if (_run is not null)

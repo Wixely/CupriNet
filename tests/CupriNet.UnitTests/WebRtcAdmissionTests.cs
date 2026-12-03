@@ -16,7 +16,7 @@ public class WebRtcAdmissionTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
 
-    private sealed class FakeWebRtcTransport : IWebRtcTransport
+    internal sealed class FakeWebRtcTransport(int port = 40000) : IWebRtcTransport
     {
         public WebRtcEndpoint Parameters { get; } = new()
         {
@@ -24,12 +24,13 @@ public class WebRtcAdmissionTests
             IcePassword = "passwordpasswordpassword",
             FingerprintAlgorithm = "sha-256",
             Fingerprint = new byte[32],
-            Port = 40000,
+            Port = port,
         };
 
         public event Action<IVessel>? ChannelAccepted;
 
-        public Task StartAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public bool Started { get; private set; }
+        public Task StartAsync(CancellationToken cancellationToken = default) { Started = true; return Task.CompletedTask; }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
