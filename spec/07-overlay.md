@@ -3,7 +3,7 @@
 > **Status: Draft.** Describes the reference implementation at commit `8a35e12`.
 
 The overlay is a pseudonymous network shared by many unrelated groups. It carries only metadata: PeerRecords
-([06 §6.5](06-identity-and-documents.md)), channel advertisements (Decrees, [08 §8.6](08-channels.md)) and
+([06 §6.6](06-identity-and-documents.md)), channel advertisements (Decrees, [08 §8.6](08-channels.md)) and
 discovery referrals. **It never forwards application or channel content.** Every L1 operation is
 request/response between two directly connected nodes. Nothing is routed hop-by-hop.
 
@@ -42,7 +42,7 @@ On a **Channel** session, two best-effort exchanges follow the kind byte, in ord
 > both exchanges fail. Neither exchange is negotiated.
 >
 > **Open (OI-07.4):** `src/CupriNet.Concordance/PeerExchange.cs` defines a different, typed stream-1 protocol
-> (`0x01` request / `0x02` sample) that nothing uses. Remove it or adopt it.
+> (`0x01` request / `0x02` sample, at most 8 records per exchange) that nothing uses. Remove it or adopt it.
 
 ## 7.3 Control requests (stream 6)
 
@@ -59,20 +59,21 @@ response = op-specific body        ; no op echo, no status byte unless stated
 | 1 | DIVINE | `bytes<len>` target (32 bytes) | PeerRecords |
 | 2 | PUBLISH | `bytes<len>` decree document ‖ `bytes<len>` tribute nonce | Status, or `0x02 ‖ u8 difficulty` (§7.8) |
 | 3 | LOOKUP | `varuint n` (≤ 8) ‖ `n × bytes<len>` glyph | Decrees |
-| 4 | SAMPLE | `varuint k` | PeerRecords (k is clamped to 16) |
+| 4 | SAMPLE | `varuint k` | PeerRecords (k is clamped to 8) |
 | 5 | PING | `varuint downPad` ‖ `bytes<len>` upPad | `0x00` ‖ `min(downPad, 4096)` zero bytes |
 | 6 | PAGEANT | `bytes<len>` Pageant invitation ([09 §9.7](09-rites.md)) | Status |
 
 | Response | Encoding |
 |---|---|
-| PeerRecords | `varuint n` (≤ 16) ‖ `n × bytes<len>` PeerRecord document |
-| Decrees | `varuint n` (≤ 16) ‖ `n × bytes<len>` Decree document |
+| PeerRecords | `varuint n` (≤ 8) ‖ `n × bytes<len>` PeerRecord document |
+| Decrees | `varuint n` (≤ 8) ‖ `n × bytes<len>` Decree document |
 | Status | `u8`: `0` Ok, `1` Rejected |
 
 A server answers an unknown op with Status Rejected. A client MUST verify every PeerRecord it receives and MUST
-discard a list whose count exceeds 16.
+discard a list whose count exceeds 8. The limits are 8 because a record is now about seven kilobytes.
 
-*Reference:* `src/CupriNet.Hosting/OverlayControl.cs:44-285`, `src/CupriNet.Hosting/CupriNode.Overlay.cs:152-271`.
+*Reference:* `src/CupriNet.Hosting/OverlayControl.cs` (`MaxAugury`, `MaxLookupDecrees`),
+`src/CupriNet.Hosting/CupriNode.Overlay.cs`.
 
 > **Resolved (OI-07.5):** the reference server used to read the first 32 raw bytes of the body, taking the length
 > prefix as part of the key, so every DIVINE was answered for a different target. It now reads the target as
@@ -100,12 +101,15 @@ Over budget, the server closes the connection.
 Every node and channel has a 32-byte coordinate called its **Ascendant**:
 
 ```
-node_ascendant    = SHA-256("cuprinet/ascendant/v1" ‖ seal_public_key)   ; label is raw ASCII, not length-prefixed
+node_ascendant    = SHA-384("cuprinet/ascendant/v1" ‖ seal_public_key)[0..32)   ; label is raw ASCII, not length-prefixed
 channel_ascendant = defined in 08 §8.2
 distance(a, b)    = a XOR b, compared as a 256-bit big-endian unsigned integer
 ```
 
-*Reference:* `src/CupriNet.Concordance/RoutingKey.cs:14-82`.
+A Sigil is 48 bytes; the routing key stays 32 bytes. The routing key of a token is the first 32 bytes of
+`SHA-384(token)`.
+
+*Reference:* `src/CupriNet.Concordance/RoutingKey.cs`.
 
 ## 7.5 Discovery (Divination)
 
@@ -117,16 +121,16 @@ Iterative, referral-only lookup toward a target key:
    to the peer table.
 4. Stop after 24 peers have been queried, or when no candidates remain. The result is the 8 closest peers.
 
-A server answers DIVINE with the 16 records in its table closest to the target. It never forwards the query.
+A server answers DIVINE with the 8 records in its table closest to the target. It never forwards the query.
 
-*Reference:* `src/CupriNet.Concordance/Divination.cs:14-107`.
+*Reference:* `src/CupriNet.Concordance/Divination.cs`.
 
 > **Open (OI-07.8):** there is no Kademlia-style "no closer node found" termination and no per-query timeout.
 
 ## 7.6 Gossip
 
-Every 60 s, a node sends SAMPLE(16) to 3 peers chosen at random from its better-standing peers. It admits verified,
-reachable records from the replies. The interval and fanout are local policy.
+Every 60 s, a node sends SAMPLE(8) to 3 peers chosen at random from its better-standing peers. Each reply holds
+at most 8 records (§7.3). It admits verified, reachable records from the replies. The interval and fanout are local policy.
 
 ## 7.7 Peer table (informative)
 
@@ -148,8 +152,8 @@ epoch:
 
 ```
 epoch   = floor(unix_seconds / 600)
-subject = decree_document ‖ holder_sigil (32) ‖ u64(epoch)
-H       = SHA-256("cuprinet/tribute/v1" ‖ subject ‖ nonce)   ; label is raw ASCII, not length-prefixed
+subject = decree_document ‖ holder_sigil (48) ‖ u64(epoch)
+H       = SHA-384("cuprinet/tribute/v1" ‖ subject ‖ nonce)   ; label is raw ASCII, not length-prefixed
 valid  ⇔ leading_zero_bits(H) ≥ difficulty
 ```
 
@@ -163,7 +167,7 @@ valid  ⇔ leading_zero_bits(H) ≥ difficulty
 - A proof can be presented again to the same holder within the epoch window. That only re-publishes the identical
   Decree, which the store already holds, so a holder need not track proofs it has seen.
 
-*Reference:* `src/CupriNet.Concordance/Tribute.cs:18-83`, `src/CupriNet.Hosting/CupriNode.Overlay.cs:461-475`.
+*Reference:* `src/CupriNet.Concordance/Tribute.cs`, `src/CupriNet.Hosting/CupriNode.Overlay.cs`.
 
 > **Resolved (OI-07.10):** a publisher could not learn the difficulty a holder required, and a holder configured
 > above the ceiling was silently clamped. The holder now states its price, and the reference node refuses to start

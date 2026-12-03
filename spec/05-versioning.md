@@ -26,8 +26,7 @@ supported       = the highest contiguous run of non-Buried ordinals ≥ buried_f
 ```
 
 An operator MAY lower `effective_floor` locally, but never below `buried_floor`. The reference implementation never
-does. The reference implementation lowers it in one place: a node's bridge sets the floor of `conjunction` to 2, with an
-optional expiry (04 §4.2).
+does.
 
 ## 5.2 Two patterns
 
@@ -64,11 +63,12 @@ OrdinalSet = 0x00                                        ; empty
            | 0x02 ‖ varuint(count) ‖ count × u16          ; sparse
 ```
 
-Worked value for Consecration v2 (both sides advertise `[2, 2]`, selected 2):
+This digest is SHA-256 because it is computed by the CupriMark library (02 §2.1).
+
+Worked value for Consecration v3 (both sides advertise `[3, 3]`, selected 3):
 
 ```
-binding = 18 "cuprimark/negotiation/v1" 01 0c "consecration" 01 0002 0002 01 0002 0002 0002
-SHA-256 = 9fe99fdf492f276fd40dfc05aad62f5a387b54829e91641cfd2d123ee350a3d6
+binding = 18 "cuprimark/negotiation/v1" 01 0c "consecration" 01 0003 0003 01 0003 0003 0003
 ```
 
 *(To be confirmed by a generated test vector.)*
@@ -77,15 +77,14 @@ SHA-256 = 9fe99fdf492f276fd40dfc05aad62f5a387b54829e91641cfd2d123ee350a3d6
 
 ## 5.4 Component registry
 
-Catalogue `"cuprinet"`. `conjunction` has two live versions. v1 is **Buried**. v2 is a **Security** bump, so the
-floor was 2. v3 (the ML-KEM-1024 handshake, 04 §4.2) is a **Security** bump too, so the floor is 3. Both are
-**Active**, so the advertised range is `[2, 3]`, and a peer limited to v2 is refused as `BelowFloor` unless the
-node has a bridge: a floor override of 2, which may carry an expiry time. With the bridge a v2 peer is
-accepted; two peers that share v3 always run it (04 §4.2.1). v2 is retired for good by moving it to Buried
-(§5.5). `consecration` is at ordinal 2: v1 is **Buried** and v2 is a **Security** bump, so its range is `[2, 2]`
-and a v1 peer is refused as `PeerTooOld`.
-The five versioned signed documents — `intonation`, `decree`, `lan-presence`, `channel-descriptor` and
-`investiture` — are at ordinal 2 in the same way: v2 signs under a label (02 §2.4), and a v1 document is refused.
+Catalogue `"cuprinet"`. `conjunction` is at ordinal 4: v1, v2 and v3 are **Buried**, and v4 is a **Security** bump
+(the composite Seal in the binding; a Sigil is SHA-384), so its range is `[4, 4]` and a peer limited to an earlier
+version is refused as `PeerTooOld`. `consecration` is at ordinal 3: v1 and v2 are **Buried** and v3 is a
+**Security** bump (HKDF-SHA-384 key schedule, AES-256-GCM Veil), so its range is `[3, 3]`.
+The four versioned signed documents — `intonation`, `decree`, `channel-descriptor` and `investiture` — are at
+ordinal 3 in the same way: v3 is signed with the composite Seal, v2 is **Buried**, and a v2 document is refused.
+`lan-presence` is at ordinal 3 too, but is no longer signed: v3 is a Sigil and a port (11 §11.1).
+`watchword` has two **Active** versions, 1 and 2, neither a Security bump, so its range is `[1, 2]` (08 §8.1).
 Every other component is at ordinal 1 (Functionality, Active), with floor 0 and range `[1, 1]`.
 
 | Component | Pattern | Wire width | Spec |
@@ -94,6 +93,7 @@ Every other component is at ordinal 1 (Functionality, Active), with floor 0 and 
 | `conjunction` | negotiated | varuint | [04 §4.3](04-conjunction.md) |
 | `consecration` | negotiated | varuint | [08](08-channels.md) |
 | `intonation` | accepted | u8 | [06](06-identity-and-documents.md) |
+| `summons` | accepted | u8 | [06](06-identity-and-documents.md) |
 | `webrtc-endpoint` | accepted | u8 | [06](06-identity-and-documents.md), [11](11-traversal.md) |
 | `shrine-address` | accepted | u8 | [10 §10.8](10-shrines.md) |
 | `lan-presence` | accepted | u8 | [11](11-traversal.md) |
@@ -112,7 +112,7 @@ Every other component is at ordinal 1 (Functionality, Active), with floor 0 and 
 | `courier-peer` | accepted | u8 | [12](12-courier.md) |
 | `known-peer` | accepted | u8 | local storage only; not on the wire |
 
-*Reference:* `src/CupriNet.Marks/CupriMarks.cs:34-200`.
+*Reference:* `src/CupriNet.Marks/CupriMarks.cs`.
 
 > **Open (OI-05.1):** documents stamp the version as one byte, which caps those components at ordinal 255.
 > Handshakes use varuint. Decide on one width per component.

@@ -29,13 +29,16 @@ Decoders reject unknown versions, verbs, statuses, trailing data and frames larg
 | Verb | Value | Direction | Fields |
 | --- | --- | --- | --- |
 | Hello | 1 | Broker to client | Tribute difficulty u8, at most 24 |
-| Reserve | 2 | Target to broker | handle bytes[32], rendezvous public key bytes[32], signature bytes[64], Tribute nonce bytes, at most 64 |
+| Reserve | 2 | Target to broker | handle bytes[32], rendezvous public key bytes (2624), signature bytes (4691), Tribute nonce bytes, at most 64 |
 | Reserved | 3 | Broker to target | status u8 |
 | Request | 4 | Requester to broker | handle bytes[32], encoded description bytes, Tribute nonce bytes, at most 64 |
 | Notify | 5 | Broker to target | random attempt bytes[16], encoded offer description bytes |
 | Answer | 6 | Target to broker | attempt bytes[16], status u8, encoded answer description bytes only on success |
 | Result | 7 | Broker to requester | status u8, encoded answer description bytes only on success |
 | KeepAlive | 8 | Target to broker | none |
+
+A decoder bounds the Reserve key at 2624 bytes and the signature at 4691; verification requires exactly those
+(02 §2.2).
 
 Statuses are success 0, refused 1, busy 2 and unavailable 3. The current broker uses unavailable for either a
 missing handle or a full pending-attempt budget. A requester pays the advertised Tribute before any target lookup
@@ -51,7 +54,7 @@ An encoded description is at most 8192 bytes and contains:
 
 1. ICE ufrag string, 4 through 256 ASCII ICE characters.
 2. ICE password string, 22 through 256 ASCII ICE characters.
-3. SHA-256 DTLS fingerprint bytes[32].
+3. SHA-256 DTLS fingerprint bytes[32]. It stays SHA-256: it is the browser's (02 §2.1).
 4. Maximum message bytes u32, nonzero.
 5. Candidate count varuint, 1 through 16.
 6. Each candidate: host string, port varuint in 1 through 65535, priority u32, kind u8.
@@ -69,12 +72,14 @@ broker uses ICE-lite and passive DTLS. The client uses the actual SCTP message c
 ## Handle and proof subjects
 
 Let `S(domain,a,b,c)` be Codex `string(domain) || bytes(a) || bytes(b) || bytes(c)`, including empty b and c.
-All hashes below are SHA-256. The rendezvous key is fresh for the target's reservation connection.
+The rendezvous key is a composite Seal (02 §2.1.1), fresh for the target's reservation connection. Signatures are
+made with it.
 
-- Handle: `hash(S("cuprinet/courier/handle/v1", rendezvousPublicKey, empty, empty))`.
-- Reservation signature: Ed25519 over `S("cuprinet/courier/reserve/v1", noiseHandshakeHash, handle, empty)`.
+- Handle: the first 32 bytes of `SHA-384(S("cuprinet/courier/handle/v1", rendezvousPublicKey, empty, empty))`.
+- Reservation signature: Seal over `S("cuprinet/courier/reserve/v1", noiseHandshakeHash, handle, empty)`.
 - Reservation Tribute subject: `S("cuprinet/courier/reserve-tribute/v1", noiseHandshakeHash, handle, empty)`.
-- Request Tribute subject: `S("cuprinet/courier/request/v1", noiseHandshakeHash, handle, hash(encodedOfferDescription))`.
+- Request Tribute subject: `S("cuprinet/courier/request/v1", noiseHandshakeHash, handle, SHA-384(encodedOfferDescription))`,
+  the full 48 bytes.
 
 The broker verifies ownership and session binding before accepting a reservation. One connection may own a
 handle at a time. Proofs copied from another Noise connection fail. Both Tributes use the existing Tribute solver
@@ -103,10 +108,11 @@ the expected identity in their invitation. A successful Result is not an authent
 ## Signed advertisements and private invitations
 
 Both link types use `cuprinet://<purpose>/<base64url>`, without padding. Decoded bytes are Codex
-`bytes(body) || bytes(signature[64])`. Reject trailing bytes and URIs longer than 32768 characters.
+`bytes(body) || bytes(signature)`, where the signature is 4691 bytes; a decoder accepts up to that. Reject trailing
+bytes and URIs longer than 32768 characters.
 Every body begins with `version:u8`. Component `courier-links` currently accepts ordinal 1.
 
-Signatures are Ed25519 over `label || 0x00 || body`, the rule for every signed document (02 §2.4). The label is
+Signatures are made with the composite Seal over `label || 0x00 || body`, the rule for every signed document (02 §2.4). The label is
 `cuprinet/courier/broker-link/v<version>` for a broker link and `cuprinet/courier/invitation/v<version>` for an
 invitation, so neither signature is valid as the other.
 
@@ -122,10 +128,11 @@ STUN provider is added. A broker link is valid for at most 24 hours, with 120 se
 
 Invitation purpose is `meet`. Its body is:
 
-`version:u8 || bytes(peerSealPublicKey[32]) || string(brokerLinkUri) || bytes(handle[32]) ||
+`version:u8 || bytes(peerSealPublicKey[2624]) || bytes(brokerLink) || bytes(handle[32]) ||
 string(Watchword) || issued:u64 || expires:u64`.
 
-The invited peer signs this body. Unix times are nonnegative signed-64-bit-compatible seconds; validity is
+`brokerLink` is the broker link's decoded bytes: the same bytes its URL carries after base64url decoding. It is not
+a URL string. The invited peer signs this body. Unix times are nonnegative signed-64-bit-compatible seconds; validity is
 at most 24 hours and cannot outlast the broker link. A client MUST validate the broker link against the
 Concordium the application expects, not the one the invitation names, as well as the invitation signature and
 expiry, before connecting. The invitation is a private
@@ -133,19 +140,19 @@ capability containing the channel secret; it is never sent to the broker or stor
 
 ## Direct peer authentication
 
-After the reliable ordered DataChannel opens, both peers use the existing Toll and Conjunction ([04](04-conjunction.md)),
-in whichever version the two share. A coordinator or peer that requires Conjunction v3 refuses v2 here as anywhere.
+After the reliable ordered DataChannel opens, both peers use the existing Toll and Conjunction ([04](04-conjunction.md)).
 The requester initiates and pins the invited host's Sigil. Each reads the actual local and remote DTLS
-fingerprints from its WebRTC connection. Define:
+fingerprints from its WebRTC connection. The fingerprints are SHA-256, 32 bytes each. Define:
 
-`binding = SHA256(string("cuprinet/courier/dtls-binding/v1") || bytes(offerFingerprint[32]) || bytes(answerFingerprint[32]))`.
+`binding = SHA-384(string("cuprinet/courier/dtls-binding/v1") || bytes(offerFingerprint[32]) || bytes(answerFingerprint[32]))[0..32)`.
 
 Inside Noise stream 6, each sends `courier-peer-version:u8 || bytes(binding[32]) || maxMessageBytes:u32`.
 Component `courier-peer` currently accepts ordinal 1. Reject a different binding, unknown version, trailing
-data, wrong stream or ceiling at most 1024. This binds the authenticated peer to the DTLS pipe and prevents
+data, wrong stream or ceiling at most 8192. This binds the authenticated peer to the DTLS pipe and prevents
 a coordinator from forwarding Noise across two substituted WebRTC connections.
 
 Run the existing Consecration handshake on the invitation's Watchword after this exchange. The resulting
-signed, Veil-encrypted Conduit payload limit is `min(192 KiB, min(localCeiling, remoteCeiling) - 1024)`.
+signed, Veil-encrypted Conduit payload limit is `min(192 KiB, min(localCeiling, remoteCeiling) - 8192)`
+(`CourierPeerSession.FramingReserve`).
 A browser client also caps the actual DataChannel at 256 KiB. No overlay node or coordinator connection
 is needed for subsequent messages. The complete direct authentication has a 30-second budget.

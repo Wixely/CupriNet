@@ -132,7 +132,7 @@ public sealed record CupriNodeOptions
     public int OverlayGossipFanout { get; init; } = 3;
 
     /// <summary>How many peer records to pull from each gossiped node.</summary>
-    public int OverlayGossipSampleSize { get; init; } = 16;
+    public int OverlayGossipSampleSize { get; init; } = 8;
 
     /// <summary>
     /// Power/connectivity profile. Gates battery- and data-costly behaviour: hot fuzz (holding long-lived

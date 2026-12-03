@@ -35,9 +35,9 @@
 | OI-01.3 | ✅ | Invalid UTF-8 is replaced rather than rejected |
 | OI-01.4 | 🟡 | Trailing bytes are ignored in every structure |
 | OI-01.5 | 🟡 | Max frame size is not negotiated or fixed |
-| OI-02.1 | 🟡 | Ed25519 verification strictness is left to BouncyCastle |
-| OI-02.2 | 🟡 | All-zero X25519 output is not explicitly rejected (Conjunction v2 only) |
-| OI-02.3 | ✅ | No domain separation across Seal signatures (binding, Intonation, Decree, LanPresence, PeerRecord) |
+| OI-02.1 | 🟡 | Verification strictness of the Ed25519 half of the Seal is left to BouncyCastle |
+| OI-02.2 | ✅ | All-zero X25519 output is not explicitly rejected |
+| OI-02.3 | ✅ | No domain separation across Seal signatures (binding, Intonation, Decree, PeerRecord) |
 | OI-02.4 | 🟡 | Label style is inconsistent (`:` vs `/`) |
 | OI-02.5 | ✅ | `IsSecure` is enforced only in the Conjunction |
 | OI-03.1 | 🟡 | Inner length need not fill the frame; double length prefix |
@@ -87,7 +87,7 @@
 | OI-08.8 | ✅ | Admission reflection (see above) ([#9](https://github.com/Wixely/CupriNet/issues/9)) |
 | OI-08.9 | 🟠 | Admission is not signalled |
 | OI-08.10 | 🟠 | Decree lifetime at the holder's maximum; no republish |
-| OI-09.1 | 🟡 ◐ | Veil: random nonces, one key both directions, no AD, no rekey |
+| OI-09.1 | 🟡 ◐ | Veil: random nonces, no rekey |
 | OI-09.2 | 🟡 ◐ | Author signature over a re-encoding (malleable) ([#18](https://github.com/Wixely/CupriNet/issues/18)) |
 | OI-09.3 | ✅ | Epistle type byte unauthenticated; messageId length unchecked; Attestations unsigned |
 | OI-09.4 | 🟡 | Whether receivers MUST attest |
@@ -101,7 +101,7 @@
 | OI-10.5 | 🟡 | Auspice topic length in UTF-16 units; Depart not acknowledged |
 | OI-10.6 | ✅ | Relic manifest: author not verified; path not validated |
 | OI-10.7 | ✅ | Browser Pilgrimages bypass the visit caps; Toll may bind no address ([#15](https://github.com/Wixely/CupriNet/issues/15)) |
-| OI-11.1 | 🟡 | LanPresence port unchecked; IPv4 only |
+| OI-11.1 | 🟡 ◐ | LanPresence is IPv4 only |
 | OI-11.2 | 🟡 | NAT-PMP deviations from RFC 6886 |
 | OI-11.3 | 🟡 | Hole punch matches IP only; IPv4 only |
 | OI-11.4 | ✅ | Ferryman privacy (see above) ([#13](https://github.com/Wixely/CupriNet/issues/13)) |
@@ -127,7 +127,7 @@ These need a docs fix, not a protocol decision.
 | `SECURITY-REVIEW.md` | Toll "specified but not implemented"; out-of-range stream id no longer kills the mux | the Toll is implemented; the mux is still killed |
 | `design/ferryman.md` | status "planned"; RENDEZVOUS_* and PUNCH messages; Brokered beacon; PoW; Tor fallback; relay never learns either Sigil | implemented with different messages; Relay beacon; no Tor fallback (PoW and the hidden Sigil are now as the doc says) |
 | `design/webrtc-clients.md` | SIPSorcery; stable ICE credentials; Toll drawn as one message | CupriWebRTC; credentials regenerated per start; Toll is a two-message exchange |
-| `design/shrines.md`, `design/websites-l2.md` | Oracle "over Conduit"; a "session kind Shrine" marker; streamed bodies; Noise NK | Oracle has its own stream; no such marker; whole bodies ≤ 192 KiB; Noise XX |
+| `design/shrines.md`, `design/websites-l2.md` | Oracle "over Conduit"; a "session kind Shrine" marker; streamed bodies; Noise NK | Oracle has its own stream; no such marker; whole bodies ≤ 192 KiB; the Conjunction's ML-KEM-1024 exchange (04 §4.2) |
 | `design/transports-and-limits.md` | the reliable rites recover dropped frames; Arcanum Conduit 16 MiB | only Epistle+Vigil can recover, and the Vigil is not wired; 16 MiB − 64 KiB |
 | `src/CupriNet.Marks/README.md` | 14 components; Conduit unversioned | 15 components; Conduit versioned on the Pilgrimage path |
 | `CupriNode.Shrine.cs:43` | "v1 hosts one Shrine per node" | multiple Shrines |
@@ -161,7 +161,8 @@ These need a docs fix, not a protocol decision.
 | OI-10.6 | `19998a5` (no author signature on a Pilgrimage is by design) |
 | OI-08.3 | `f434add`; aborting on a frame from another stream is the rule (buffering is the sender's affair) |
 | OI-09.3 | `78f4056`, `1507a86`; Attestations carry the author envelope |
-| OI-04.4 | Conjunction v3: the one handshake payload defined is the offer; any other is refused |
+| OI-04.4 | no handshake payload is defined; a receiver refuses any |
+| OI-02.2 | the protocol no longer uses X25519 |
 
 ## Partly fixed
 
@@ -169,5 +170,6 @@ These need a docs fix, not a protocol decision.
 |---|---|
 | OI-09.2 | reduced to trailing padding by strict decode (`7718b14`) |
 | OI-06.5 | no longer affects verification (`7718b14`); display still runtime-dependent |
-| OI-09.1 | key per rite and direction, associated data (`78f4056`), replay window; no usage limit or rekey |
+| OI-09.1 | key per rite and direction, associated data (`78f4056`), replay window, usage limit of 2^32 frames per key; no rekey |
+| OI-11.1 | the port is range-checked at decode and the announcement is no longer signed; IPv4 only |
 | OI-11.6 | versioned, fenced, limited, filtered and priced (`616c0eb`, `c3af8e1`, `34694a6`, Tribute on RENDEZVOUS); design doc drift |

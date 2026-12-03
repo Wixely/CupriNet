@@ -29,7 +29,7 @@ channel: the same Appellation and Obscuration under another hardener is a differ
 by whoever creates the channel and cannot be negotiated between members, because it decides where the channel is
 found.
 
-*Reference:* `src/CupriNet.Arcanum/Watchword.cs:16-92`.
+*Reference:* `src/CupriNet.Arcanum/Watchword.cs`.
 
 > **Open (OI-08.1):** the length unit (UTF-16 units), the Unicode version used for NFC, the handling of lone
 > surrogates (the reference throws rather than rejecting), and base64url padding/whitespace are implementation-defined.
@@ -43,7 +43,7 @@ ordinal 1:  materivane = Argon2id(password = UTF-8(NFC(Appellation)), salt = Obs
 ordinal 2:  materivane = PBKDF2-HMAC-SHA-512(password = UTF-8(NFC(Appellation)), salt = Obscuration,
                                              c = 600000, L = 32)
 
-subkey(label) = HKDF-SHA256(ikm = materivane, salt = "", info = label, L = 32)
+subkey(label) = HKDF-SHA384(ikm = materivane, salt = "", info = label, L = 32)
 ```
 
 | Subkey | info label | Use |
@@ -58,7 +58,7 @@ The parameters of each hardener are fixed by the protocol. Changing them creates
 PBKDF2 is far cheaper to attack with dedicated hardware than Argon2id, so a channel on ordinal 2 leans harder on
 the length of its Obscuration. It exists for deployments that may only use it.
 
-*Reference:* `src/CupriNet.Arcanum/ArcanumKeys.cs:39-58`, `src/CupriNet.Alembic.BouncyCastle/BouncyCastleSuite.cs:171-197`.
+*Reference:* `src/CupriNet.Arcanum/ArcanumKeys.cs`, `src/CupriNet.Alembic.BouncyCastle/BouncyCastleSuite.cs`.
 
 > **Open (OI-08.2):** VeilKey is derived but never used. Either specify a use for it or drop it.
 
@@ -66,12 +66,12 @@ the length of its Obscuration. It exists for deployments that may only use it.
 
 ```
 epoch     = floor(unix_seconds / 600)
-glyph(e)  = HKDF-SHA256(ikm = GlyphKey, salt = u64(e), info = "cuprinet/arcanum/glyph-token/v1", L = 32)
+glyph(e)  = HKDF-SHA384(ikm = GlyphKey, salt = u64(e), info = "cuprinet/arcanum/glyph-token/v1", L = 32)
 window    = { glyph(e−1), glyph(e), glyph(e+1) }
 ```
 
 A Glyph lets members find each other's advertisements without revealing the channel to overlay nodes that don't know
-the Watchword. *Reference:* `src/CupriNet.Arcanum/Glyph.cs:14-46`.
+the Watchword. *Reference:* `src/CupriNet.Arcanum/Glyph.cs`.
 
 ## 8.4 Consecration (channel key confirmation)
 
@@ -86,7 +86,7 @@ that both peers know the same Watchword and derives a session key. It is **not**
 |---|---|---|
 | type | `u8` | `1` |
 | envelope | `u8` | `1`: the message format, not the CupriMark ordinal |
-| min | `varuint` | `consecration` range (currently `[2, 2]`), ≤ 65,535 |
+| min | `varuint` | `consecration` range (currently `[3, 3]`), ≤ 65,535 |
 | max | `varuint` | ≤ 65,535 |
 | epoch | `u64` | `floor(unix_seconds / 600)` |
 | nonce | `bytes<len>` | 16 random bytes |
@@ -132,8 +132,8 @@ protocol's.
 ### 8.4.3 Transcript and keys
 
 ```
-neg_digest = CupriMark TranscriptBinding digest for "consecration"   ; 05 §5.3
-transcript = SHA-256( bytes(neg_digest) ‖ bytes(Ascendant) ‖ u64(initiator_epoch) ‖ u64(responder_epoch)
+neg_digest = CupriMark TranscriptBinding digest for "consecration"   ; 05 §5.3; SHA-256, 32 bytes
+transcript = SHA-384( bytes(neg_digest) ‖ bytes(Ascendant) ‖ u64(initiator_epoch) ‖ u64(responder_epoch)
                     ‖ bytes(initiator_sigil) ‖ bytes(responder_sigil)
                     ‖ bytes(initiator_nonce) ‖ bytes(responder_nonce) )
 
@@ -142,7 +142,8 @@ tag_R       = HKDF(ConcordKey, salt = transcript, info = "cuprinet/arcanum/conse
 session_key = HKDF(ConcordKey, salt = transcript, info = "cuprinet/arcanum/veil-session/v1",           32)
 ```
 
-The sigils are the two peers' **overlay** Sigils, as authenticated by the Conjunction. Tags MUST be compared in
+This is Consecration v3. `transcript` is 48 bytes, and `HKDF` is HKDF-SHA-384. The sigils are the two peers'
+**overlay** Sigils, 48 bytes each, as authenticated by the Conjunction. Tags MUST be compared in
 constant time. The session key is not used to seal anything itself: each rite derives its own keys from it
 (09 §9.1).
 
@@ -155,7 +156,7 @@ channel's whole credential and its discovery key at once, and its strength is th
 creates it: a generated Watchword carries at least 16 random bytes (§8.1) and cannot be guessed, and one chosen
 weaker is as weak as it was chosen to be. No password-authenticated key exchange is planned.
 
-*Reference:* `src/CupriNet.Arcanum/ConsecrationHandshake.cs:31-210`.
+*Reference:* `src/CupriNet.Arcanum/ConsecrationHandshake.cs`.
 
 > **Resolved (OI-08.3):** lengths are checked, both epochs are in the transcript and each side bounds the other's,
 > the responder verifies before it answers, and a failure is signalled. That a frame on any other stream aborts the
@@ -178,29 +179,30 @@ A channel MAY have an **owner** and an access mode:
 
 | Field | Type |
 |---|---|
-| version | `u8` (CupriMark `channel-descriptor`) |
+| version | `u8` (CupriMark `channel-descriptor`, currently 3) |
 | channelId | `bytes<len>` (the Ascendant) |
-| ownerPublicKey | `bytes<len>` (Ed25519) |
+| ownerPublicKey | `bytes<len>` (composite Seal public key, 2624 bytes) |
 | accessMode | `u32` |
 | createdAt | `u64` |
 | policyVersion | `u32` |
 
-Signed by the owner. `HashOf(descriptor) = SHA-256(body)`. **There is no wire encoding for the full signed
-document.** Descriptors are distributed out of band. **Open (OI-08.5).**
+Signed by the owner with the composite Seal (signature 4691 bytes). `HashOf(descriptor) = SHA-384(body)`, 48 bytes.
+**There is no wire encoding for the full signed document.** Descriptors are distributed out of band.
+**Open (OI-08.5).**
 
 ### 8.5.2 Investiture (membership credential)
 
 | Field | Type |
 |---|---|
-| version | `u8` (CupriMark `investiture`) |
+| version | `u8` (CupriMark `investiture`, currently 3) |
 | channelId | `bytes<len>` |
-| memberSealPublicKey | `bytes<len>` |
+| memberSealPublicKey | `bytes<len>` (2624 bytes) |
 | roles | `u32` flags: `1` Member · `2` Steward · `4` Magister |
 | notBefore | `u64` |
 | notAfter | `u64` |
 | serial | `u64` |
-| issuerPublicKey | `bytes<len>` |
-| signature | `bytes<len>` (Ed25519 by the issuer over `"cuprinet/investiture/v<version>" ‖ 0x00 ‖` all preceding fields) |
+| issuerPublicKey | `bytes<len>` (2624 bytes) |
+| signature | `bytes<len>` (4691 bytes: the issuer's Seal over `"cuprinet/investiture/v<version>" ‖ 0x00 ‖` all preceding fields) |
 
 Valid if: the version is accepted, the channelId matches, the issuer is the descriptor's owner,
 `notBefore ≤ now ≤ notAfter`, and the signature verifies.
@@ -211,7 +213,9 @@ Valid if: the version is accepted, the channelId matches, the issuer is the desc
 ### 8.5.3 Ascension (ownership transfer)
 
 An AscensionLink body is `bytes(channelId) ‖ u64(reign) ‖ bytes(newOwnerPublicKey) ‖ bytes(previousHash)`, signed by
-the current owner. A chain resolves from the descriptor (reign 0). Each link MUST:
+the current owner with the composite Seal: `newOwnerPublicKey` is 2624 bytes and the signature 4691. The hash of
+a link is `SHA-384(body)`, so `previousHash` is 48 bytes. A chain resolves from the descriptor (reign 0). Each
+link MUST:
 
 - increment `reign` by exactly 1;
 - reference the previous element's hash.
@@ -227,10 +231,12 @@ The reference implementation detects schisms but does not resolve them.
 This exchange runs only when the channel is Sanction or Sealed and both sides are configured for it.
 
 ```
-commitment(role) = SHA-256( string("cuprinet/admission/v2") ‖ string(role) ‖ bytes(channelId) ‖ bytes(session_key) )
+commitment(role) = SHA-384( string("cuprinet/admission/v2") ‖ string(role) ‖ bytes(channelId) ‖ bytes(session_key) )
 claim            = bytes(persona_public_key) ‖ u8 tag ‖ [tag = 1: bytes(investiture)]
-                   ‖ bytes(Ed25519(persona, commitment(own role)))
+                   ‖ bytes(Seal.Sign(persona, commitment(own role)))
 ```
+
+The commitment is 48 bytes. `persona_public_key` is 2624 bytes and the signature 4691.
 
 `role` is `"initiator"` or `"responder"`: the signer's role in the Consecration. `tag` is `0` when the persona is the
 owner, and `1` when an Investiture follows. The initiator sends its claim first.
@@ -241,7 +247,7 @@ therefore does not verify. Two peers MAY present the same persona (one member on
 
 > **Resolved (OI-08.8):** in Consecration v1 both sides signed one shared commitment and the responder received first,
 > so a responder that knew the Watchword but held no Investiture could echo the initiator's own claim back and be
-> admitted. Consecration v2 puts the signer's role in the commitment.
+> admitted. Since Consecration v2 the signer's role is in the commitment.
 >
 > **Open (OI-08.9):** whether admission runs is a local setting that is not signalled. A mismatched pair deadlocks or
 > fails with a stream error.
@@ -253,9 +259,9 @@ Ascendant ([07 §7.3](07-overlay.md), PUBLISH).
 
 | Field | Type | Notes |
 |---|---|---|
-| version | `u8` | CupriMark `decree` |
+| version | `u8` | CupriMark `decree` (currently 3) |
 | glyph | `bytes<len>` | 32 bytes (§8.3) |
-| providerSealPublicKey | `bytes<len>` | the provider's **overlay** Seal |
+| providerSealPublicKey | `bytes<len>` | the provider's **overlay** Seal, 2624 bytes |
 | endpoints | beacon list | ≤ 8 |
 | expiresAt | `u64` | Unix seconds |
 | sequence | `u64` | higher replaces lower for the same provider |
@@ -266,7 +272,8 @@ signature, the version, `now ≤ expiresAt`, and that `glyph` is in the current 
 Holder limits (informative): at most 8 providers per glyph, at most 4,096 glyphs, and a maximum lifetime of 3,600 s.
 A holder rejects a Decree with `expiresAt > now + 3600`.
 
-*Reference:* `src/CupriNet.Arcanum/Decree.cs:31-170`, `src/CupriNet.Arcanum/DecreeStore.cs:14-127`.
+*Reference:* `src/CupriNet.Arcanum/Decree.cs`, `src/CupriNet.Arcanum/DecreeStore.cs`,
+`src/CupriNet.Arcanum/Ownership.cs`.
 
 > **Open (OI-08.10):** the reference publisher sets exactly a 1 h lifetime, so any clock skew where the publisher is
 > ahead makes holders reject it, while the PUBLISH still answers Ok (OI-07.7). A Decree stops matching lookups once

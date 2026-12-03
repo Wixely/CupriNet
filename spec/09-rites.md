@@ -13,9 +13,10 @@ key ([08 §8.4.3](08-channels.md)). There is one key for each rite and each dire
 
 ```
 key(rite, role) = HKDF(session_key, salt = "", info = "cuprinet/arcanum/veil/" ‖ rite ‖ "/" ‖ role ‖ "/v1", 32)
+                  ; HKDF-SHA-384
                   ; rite ∈ { epistle, conduit, oracle, auspice }     role ∈ { initiator, responder }
 
-veil(pt, ad)    = nonce (12 random bytes) ‖ ChaCha20-Poly1305(key = key(rite, sender's role), nonce, ad, seq ‖ pt)
+veil(pt, ad)    = nonce (12 random bytes) ‖ AES-256-GCM(key = key(rite, sender's role), nonce, ad, seq ‖ pt)
                   ; seq = u64, big-endian: 1 for the first frame a side seals under this key, then +1 per frame
 ```
 
@@ -39,11 +40,14 @@ The Veil's purpose is unchanged: opening a frame shows the sender holds the chan
 nonce is safe only while nothing else seals under the same key, which the Veil cannot promise. The overhead is 36
 bytes: nonce 12, `seq` 8, tag 16.
 
-*Reference:* `src/CupriNet.Rites/VeilCipher.cs`.
+**Usage limit.** A Veil key MUST NOT seal more than 2^32 frames. That is the bound for AES-GCM with random 96-bit
+nonces (SP 800-38D §8.3). Past it the sender refuses to seal, and the channel must be consecrated again.
+
+*Reference:* `src/CupriNet.Rites/VeilCipher.cs` (`MaxFrames`).
 
 > **Open (OI-09.1), partly resolved:** the Veil used one key for both directions and every rite, and bound nothing
-> outside the seal. It now has a key per rite and direction, takes associated data, and refuses replays itself.
-> Still open: no usage limit or rekey (a key lasts one Consecration, far short of any limit).
+> outside the seal. It now has a key per rite and direction, takes associated data, refuses replays itself, and
+> has a usage limit. Still open: no rekey (a key lasts one Consecration).
 
 ## 9.2 Author envelope
 
@@ -53,19 +57,19 @@ that can differ from the overlay Seal.
 | Field | Type |
 |---|---|
 | present | `u8`: `0` absent, `1` present; any other value is malformed |
-| publicKey | `bytes<len>` (present only) |
-| signature | `bytes<len>` (present only) |
+| publicKey | `bytes<len>` (present only): composite Seal public key, 2624 bytes |
+| signature | `bytes<len>` (present only): 4691 bytes |
 
 ```
-digest    = SHA-256( "cuprinet/rite/" ‖ domain ‖ 0x00 ‖ content )
-signature = Ed25519(persona, digest)
+digest    = SHA-384( "cuprinet/rite/" ‖ domain ‖ 0x00 ‖ content )      ; 48 bytes
+signature = Seal.Sign(persona, digest)
 ```
 
 `content` is the frame's encoding with the envelope **absent**, so it ends in `0x00`. `domain` is one of
 `epistle`, `epistle-attestation`, `conduit` or `reliquary`. A node configured to require signed authors (the reference default) MUST reject
 frames that have no envelope.
 
-*Reference:* `src/CupriNet.Rites/RiteAuthor.cs:12-100`.
+*Reference:* `src/CupriNet.Rites/RiteAuthor.cs`.
 
 > **Open (OI-09.2), reduced:** verification runs over a re-encoding of the frame. Now that decoding is strict (01
 > §1.3), the only bytes an attacker can alter without breaking the signature are those after the envelope, which is
@@ -150,14 +154,14 @@ The Reliquary is the chunked, hash-verified file format. Its manifest:
 | per file: path | `string` (relative, `/`-separated) |
 | per file: length | `u64` |
 | per file: chunkSize | `varuint` (1 – 8 MiB) |
-| per file: fullHash | `bytes<len>` (SHA-256, 32) |
+| per file: fullHash | `bytes<len>` (the first 32 bytes of SHA-384) |
 | per file: chunkHashCount | `varuint`, MUST equal `ceil(length / chunkSize)` |
-| per file: chunkHashes | `chunkHashCount × bytes<len>` (SHA-256, 32 each) |
+| per file: chunkHashes | `chunkHashCount × bytes<len>` (the first 32 bytes of SHA-384, each) |
 | author | author envelope, domain `reliquary` |
 
 Further limits: at most 2^20 chunks per file and at most 8 GiB in total.
 
-A receiver MUST verify each chunk's length and SHA-256, and MUST verify each file's SHA-256 before releasing it.
+A receiver MUST verify each chunk's length and hash, and MUST verify each file's hash before releasing it.
 
 A receiver MUST reject a `path` that:
 
@@ -174,7 +178,8 @@ only when it writes a file. A `path` on the wire uses `/` as its only separator.
 There is no channel-side Reliquary transfer protocol: the library carries manifests and chunks only over a
 Pilgrimage, as the Relic. Channel file transfer is application-defined.
 
-*Reference:* `src/CupriNet.Rites/Reliquary.cs:10-167`, `src/CupriNet.Rites/FilePathGuard.cs`.
+*Reference:* `src/CupriNet.Rites/Reliquary.cs`, `src/CupriNet.Rites/ReliquaryBuilder.cs`,
+`src/CupriNet.Rites/ReliquaryAssembler.cs`, `src/CupriNet.Rites/FilePathGuard.cs`.
 
 > **Resolved (OI-09.6):** the reference decoder used to accept any `path` and check it only at the write, and the
 > rejected characters depended on the OS. The decoder now checks, against one fixed rule set.
@@ -185,6 +190,8 @@ Cover traffic makes real channel activity harder to separate from decoy activity
 
 - **Effigy** (session kind 3): after the kind byte, both sides send zero-filled frames on stream 3. Stream 3 is the
   Epistle stream, so a frame's stream id does not reveal whether it is real or cover. Sizes and timing are local.
+  The frame sent, on an Effigy or a Pageant edge, is the drawn size plus 2624 + 4691 + 36 bytes, so that a decoy
+  is as long as a signed, veiled message (`CoverFrameBytes` in `src/CupriNet.Hosting/CupriNode.Effigy.cs`).
 - **Pageant** (session kind 4): a small clique of nodes follows one shared, seeded schedule of decoy "conversations".
 
   The invitation (07 §7.3, op 6) has this layout:

@@ -19,21 +19,21 @@ from the Noise transport alone.
 
 ## 10.1 Signet and the `cupri1` address
 
-A Signet is an Ed25519 key pair generated for hosting. It MUST be independent of the node's overlay Sigil
+A Signet is a composite Seal (02 §2.1.1) generated for hosting. It MUST be independent of the node's overlay Sigil
 ([06](06-identity-and-documents.md)), so that hosting reveals nothing about the node's overlay identity.
 
 ```
-signet_sigil = SHA-256(signet_public_key)            ; 32 bytes
+signet_sigil = SHA-384(signet_public_key)            ; 48 bytes
 address      = Bech32Encode(hrp = "cupri", data = signet_sigil)
 ```
 
 - The checksum is **Bech32 as defined in BIP-173** (constant `1`), **not** Bech32m.
-- The data is the 32 sigil bytes regrouped from 8-bit to 5-bit groups with zero padding. That gives 52 data
-  characters, 6 checksum characters and 64 characters in total, all lowercase.
+- The data is the 48 sigil bytes regrouped from 8-bit to 5-bit groups with zero padding. That gives 77 data
+  characters, 6 checksum characters and 89 characters in total, all lowercase.
 - The address commits to the *hash* of the key. A Pilgrim learns the key itself during the handshake and checks its hash.
 
-*Reference:* `src/CupriNet.Core/Signet.cs:6-38`, `src/CupriNet.Core/Bech32.cs:13-86`,
-`src/CupriNet.Abstractions/Sigil.cs:12-26`.
+*Reference:* `src/CupriNet.Core/Signet.cs`, `src/CupriNet.Core/Bech32.cs`,
+`src/CupriNet.Abstractions/Sigil.cs`.
 
 > **Open (OI-10.1):** decoding is unspecified, and the reference implementation has no decoder. A conforming parser
 > needs rules for mixed case, the 90-character limit, non-zero padding bits and a wrong HRP. Proposal: follow
@@ -59,7 +59,7 @@ no declared limit is admitted. *Reference:* `src/CupriNet.Rites/RiteTransport.cs
 
 ### 10.2.2 Pilgrim identity
 
-The Pilgrim MUST generate a fresh Ed25519 identity for each visit and MUST NOT reuse its overlay identity. That
+The Pilgrim MUST generate a fresh composite Seal for each visit and MUST NOT reuse its overlay identity. That
 throwaway public key is sent to the host in the binding. *Reference:* `src/CupriNet.Shrine/Pilgrimage.cs:55`.
 
 ### 10.2.3 Blinded Shrine target
@@ -68,8 +68,8 @@ One host can serve several Shrines on one endpoint. The Pilgrim names the Shrine
 Signet to a passive observer. It places a **target tag** in the trailing `targetTag` field of its identity binding:
 
 ```
-target_tag = HKDF-SHA256(ikm  = signet_sigil,          ; 32 bytes
-                         salt = handshake_hash,        ; h after the handshake: 64 bytes (v3), 32 (v2)
+target_tag = HKDF-SHA384(ikm  = signet_sigil,          ; 48 bytes
+                         salt = handshake_hash,        ; h after the handshake: 64 bytes
                          info = "cuprinet:shrine-target:v1",
                          L    = 32)
 ```
@@ -90,11 +90,10 @@ WebRTC entry point only. A caller whose tag matches it, and no Shrine, is not a 
 identity, and the caller then declares a session kind (07 §7.1). The host MUST compute this tag for every caller,
 so that asking for the node takes the same time as asking for a Shrine.
 
-The Pilgrim MUST then check that `SHA-256(host binding public key) == signet_sigil`. This check is what pins the
+The Pilgrim MUST then check that `SHA-384(host binding public key) == signet_sigil`. This check is what pins the
 Shrine: if any other key answers, the visit fails.
 
-*Reference:* `src/CupriNet.Conjunction/NoiseConjunction.cs:40,56-60,134-188`,
-`src/CupriNet.Hosting/CupriNode.Shrine.cs:113-134`.
+*Reference:* `src/CupriNet.Conjunction/NoiseConjunction.cs`, `src/CupriNet.Hosting/CupriNode.Shrine.cs`.
 
 > **Open (OI-10.2):** is an empty target tag normative or legacy behaviour? The reference Pilgrim always sends a tag.
 
@@ -227,8 +226,8 @@ Flow (strictly sequential, one request outstanding, answers matched by `name`):
 2. The Pilgrim MUST refuse a manifest whose `chunkSize` exceeds 196,608.
 3. For each chunk `i` in order, the Pilgrim sends RequestChunk(name, fileIndex, i). The host replies Chunk or Refused
    with the same indices.
-4. The Pilgrim MUST check each chunk's length and SHA-256 against the manifest. It MUST check the whole-file SHA-256
-   before releasing any bytes.
+4. The Pilgrim MUST check each chunk's length and hash against the manifest. It MUST check the whole-file hash
+   before releasing any bytes. Both are the first 32 bytes of SHA-384 (09 §9.6).
 
 Host refusal reasons: `"no such relic"`, `"manifest too large"`, `"no such chunk"`, `"chunk too large"`, `"failed"`.
 A Refused frame echoes the request's `fileIndex` and `chunkIndex`.
@@ -273,10 +272,10 @@ An Intonation ([06](06-identity-and-documents.md)) MAY carry **one** Shrine addr
 | Field | Type |
 |---|---|
 | version | `u8` (= 1) |
-| signetSigil | `bytes<len>` (length MUST be 32) |
+| signetSigil | `bytes<len>` (length MUST be 48) |
 
 If the WebRTC block before it is absent, its slot holds the sentinel byte `0`. *Reference:*
-`src/CupriNet.Core/ShrineAddressCodec.cs:157-179`.
+`src/CupriNet.Core/ShrineAddressCodec.cs`.
 
 ## 10.9 Host policy (informative)
 

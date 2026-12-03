@@ -4,7 +4,7 @@ namespace CupriNet.Alembic;
 
 /// <summary>
 /// SHA-2 hashing via the .NET BCL. Hashing is not a secrecy boundary, so this real implementation is
-/// used even by the insecure Simulacrum — a Sigil must be a genuine SHA-256 from day one.
+/// used even by the insecure Simulacrum — a Sigil must be a genuine SHA-384 from day one.
 /// </summary>
 public sealed class BclHashProvider : IHashProvider
 {

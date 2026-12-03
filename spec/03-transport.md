@@ -104,7 +104,7 @@ Reliable UDP is a simple selective-repeat ARQ carried in UDP datagrams. Its byte
 
 - MSS is 1,152 payload bytes, so the largest datagram is 1,171 bytes.
 - The connection id is fixed for the life of the stream. On a hole-punched path both ends derive it from the
-  punch session id: `SHA-256("cuprinet/arq/connection/v1" ‖ sessionId)[0..8]`, read big-endian. A node dialling a
+  punch session id: `SHA-384("cuprinet/arq/connection/v1" ‖ sessionId)[0..8]`, read big-endian. A node dialling a
   listener picks 8 random bytes; the listener adopts the id of the first well-formed segment from a new source and
   sends nothing to that source before then.
 - Each direction starts at seq 0. Sequence numbers compare with 32-bit serial arithmetic (RFC 1982).
@@ -161,9 +161,11 @@ After the handshake (04), the stream id is sealed together with the payload. Eve
 the underlying Vessel (the *carrier*), and its payload is:
 
 ```
-sealed = ChaCha20-Poly1305(key = k_send, nonce = 0x00000000 ‖ u64le(n), ad = "",
-                           plaintext = varuint(streamId) ‖ payload)
+sealed = AES-256-GCM(key = k_send, nonce = 0x00000000 ‖ u64be(n), ad = "",
+                     plaintext = varuint(streamId) ‖ payload)
 ```
+
+The cipher and the nonce layout are those of the Conjunction handshake (04 §4.2): the counter is big-endian.
 
 `n` is a single counter for each direction across all streams. It starts at 0 after Split, increments by one per
 frame, and is never sent.
@@ -179,10 +181,10 @@ failing to open, and an observer sees only stream 0 and the frame's length.
 
 This applies from the first frame after Split, including the two identity-binding messages.
 
-*Reference:* `src/CupriNet.Conjunction/NoiseVessel.cs`, `src/CupriNet.Noise/NoiseStates.cs:36-60`.
+*Reference:* `src/CupriNet.Conjunction/NoiseVessel.cs`, `src/CupriNet.Noise/NoiseStates.cs`.
 
-> **Resolved (OI-03.6):** in Conjunction v1 the stream id travelled outside the ciphertext with empty AD, so it could
-> be rewritten on-path and it revealed the session kind. Conjunction v2 seals it with the payload.
+> **Resolved (OI-03.6):** the stream id used to travel outside the ciphertext with empty AD, so it could be
+> rewritten on-path and it revealed the session kind. It is now sealed with the payload.
 >
 > **Open (OI-03.7):** transport messages may be up to 16 MiB. That deviates from the Noise specification's 65,535-byte
 > limit (Noise rev. 34 §3). State the deviation as normative, or fragment.

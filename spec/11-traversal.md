@@ -5,7 +5,7 @@
 
 ## 11.1 LAN discovery
 
-Off by default. Each node periodically broadcasts a signed presence datagram:
+Off by default. Each node periodically broadcasts a presence datagram:
 
 | Parameter | Value |
 |---|---|
@@ -13,32 +13,33 @@ Off by default. Each node periodically broadcasts a signed presence datagram:
 | Interval | 5 s |
 | Freshness window | ±120 s |
 
-The datagram is a 06 §6.2 envelope whose body is:
+The datagram is unsigned. It carries no public key, no signature and no envelope:
 
 | Field | Type |
 |---|---|
-| version | `u8` (CupriMark `lan-presence`) |
+| version | `u8` (CupriMark `lan-presence`, currently 3) |
 | network | `string` |
-| sealPublicKey | `bytes<len>` (32) |
+| sigil | `bytes<len>` (48) |
 | listenPort | `varuint` (the node's TCP port, 1–65,535) |
 | issuedAt | `u64` (Unix seconds) |
 
-The receiver silently drops a datagram unless, in order:
+The receiver ignores a datagram unless, in order:
 
-1. it decodes;
+1. it decodes, with a 48-byte `sigil` and a `listenPort` in 1–65,535;
 2. its version is accepted;
 3. `network` equals the receiver's own;
-4. the signature verifies;
-5. `|now − issuedAt| ≤ 120 s`;
-6. the sender is not itself.
+4. `|now − issuedAt| ≤ 120 s`;
+5. `sigil` is not the receiver's own.
 
-The peer's endpoint is the datagram's **source IP** together with `listenPort`. The receiver then dials it and runs
-the Conjunction, pinned to the advertised key.
+The peer's endpoint is the datagram's **source address** together with `listenPort`.
 
-*Reference:* `src/CupriNet.Traversal/LanPresence.cs`, `src/CupriNet.Traversal/LanDiscovery.cs:28-100`.
+Nothing in the datagram is authenticated. A node that dials a discovered peer MUST pin that Sigil in the
+Conjunction (04 §4.3.4 step 6), so a forged announcement can waste a dial but cannot impersonate.
 
-> **Open (OI-11.1):** `listenPort` is not range-checked, the version is checked before the signature, and the
-> broadcast is IPv4-only.
+*Reference:* `src/CupriNet.Traversal/LanPresence.cs`, `src/CupriNet.Traversal/LanDiscovery.cs`.
+
+> **Open (OI-11.1), reduced:** `listenPort` is now range-checked at decode, and there is no signature. Still open:
+> the broadcast is IPv4-only.
 
 ## 11.2 NAT-PMP
 
@@ -91,10 +92,11 @@ lie outside reliable-UDP's command range, so stray probes are ignored there.
 
 | Use | sessionId | Timeout |
 |---|---|---|
-| Mutual link | `SHA-256(lower_sigil ‖ higher_sigil)[0..16]`, ordered bytewise; the lower Sigil initiates the Conjunction | 30 s |
+| Mutual link | `SHA-384(lower_sigil ‖ higher_sigil)[0..16]`, ordered bytewise; the lower Sigil initiates the Conjunction | 30 s |
 | Ferryman | the relay-issued nonce (§11.5) | 15 s |
 
-*Reference:* `src/CupriNet.Traversal/HolePunch.cs:26-215`.
+*Reference:* `src/CupriNet.Traversal/HolePunch.cs`, `src/CupriNet.Hosting/CupriNode.Lan.cs`
+(`MutualPunchSessionId`).
 
 > **Open (OI-11.3):** probes are matched on IP only, not port. Probes are unauthenticated by design; the Conjunction
 > that follows authenticates the peer. Hole-punch sockets are IPv4-only.
@@ -118,16 +120,17 @@ stream 6.
 
 ### 11.5.1 Rendezvous key and handle
 
-For each relay it reserves with, D holds an Ed25519 **rendezvous key pair**. It is unrelated to D's Seal, and D
-MUST use a different one for each relay, so that two relays cannot link their reservations. D SHOULD keep it across
-restarts, so that links already handed out stay usable.
+For each relay it reserves with, D holds a **rendezvous key pair**: a composite Seal (02 §2.1.1; public key 2624
+bytes, signature 4691). It is unrelated to D's own Seal, and D MUST use a different one for each relay, so that
+two relays cannot link their reservations. D SHOULD keep it across restarts, so that links already handed out stay
+usable.
 
 ```
-handle = SHA-256("cuprinet/ferryman/handle/v2" ‖ rendezvous_public_key)[0..16]      ; label raw ASCII
+handle = SHA-384("cuprinet/ferryman/handle/v2" ‖ rendezvous_public_key)[0..16]      ; label raw ASCII
 ```
 
-E cannot compute the handle. It learns it, with the relay's Sigil and address, from the relay-route block of D's
-Intonation (06 §6.4.4).
+E cannot compute the handle. It learns it, with the relay's Sigil (48 bytes) and address, from the relay-route
+block of D's Intonation (06 §6.4.4).
 
 ### 11.5.2 Messages
 
@@ -136,7 +139,7 @@ receiver MUST ignore a message whose version it does not accept.
 
 | Type | Name | Direction | Body after the version byte |
 |---|---|---|---|
-| 1 | RESERVE | D → relay | `bytes<len>` handle (16) ‖ candidates ‖ `bytes<len>` rendezvous public key ‖ `bytes<len>` signature |
+| 1 | RESERVE | D → relay | `bytes<len>` handle (16) ‖ candidates ‖ `bytes<len>` rendezvous public key (2624) ‖ `bytes<len>` signature (4691) |
 | 2 | RESERVED | relay → D | `u8` status (`0` Ok, `1` NotReserved) |
 | 3 | RENDEZVOUS | E → relay | `bytes<len>` handle (16) ‖ candidates ‖ `bytes<len>` tribute (≤ 64) |
 | 4 | OFFER | relay → E | `u8` status (`0` Ok, `1` NotReserved, `2` TributeTooLow) ‖ `bytes<len>` nonce (16) ‖ D's candidates; with status `2`, then `u8` required difficulty |
@@ -148,10 +151,11 @@ A candidate list is `varuint n` (≤ 8), then `n ×` (`bytes<len>` address of 4 
 
 ```
 signed_subject = bytes("cuprinet/ferryman/reserve/v2") ‖ bytes(handshake_hash) ‖ bytes(handle) ‖ candidates
-signature      = Ed25519(rendezvous_private_key, signed_subject)
+signature      = Seal.Sign(rendezvous_private_key, signed_subject)
 ```
 
-`handshake_hash` is the Noise handshake hash of the D↔relay connection the RESERVE is sent on.
+`handshake_hash` is the Conjunction handshake hash (04 §4.2, 64 bytes) of the D↔relay connection the RESERVE is
+sent on.
 
 A RENDEZVOUS is priced with a Tribute (07 §7.8) over E's own connection to the relay:
 
@@ -247,7 +251,8 @@ either.
 ## 11.7 WebRTC (browser peers)
 
 A node MAY accept browser peers over a WebRTC DataChannel with **no signalling server**. The browser reads the
-node's WebRTC endpoint block (06 §6.4.3) from its Intonation and builds the SDP answer itself.
+node's WebRTC endpoint block (06 §6.4.3) from its Intonation and builds the SDP answer itself. A Summons
+(06 §6.5) carries no such block.
 
 The node's side:
 
@@ -255,7 +260,7 @@ The node's side:
 |---|---|
 | ICE | ICE-lite |
 | DTLS role | passive, DTLS 1.3 (1.2 fallback) |
-| DTLS certificate | self-signed ECDSA P-256, fingerprinted with SHA-256 |
+| DTLS certificate | self-signed ECDSA P-256, fingerprinted with SHA-256. The fingerprint stays SHA-256: it is the browser's (02 §2.1) |
 | SCTP port | 5000 |
 | Max message size offered | 262,144 bytes |
 
