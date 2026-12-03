@@ -3,8 +3,6 @@
     <Project Path="node/CupriNet.Lodestar/CupriNet.Lodestar.csproj" />
   </Folder>
   <Folder Name="/samples/">
-    <Project Path="samples/BrowserPeers.Client/BrowserPeers.Client.csproj" />
-    <Project Path="samples/BrowserPeers.Host/BrowserPeers.Host.csproj" />
     <Project Path="samples/CupriChatLite/CupriChatLite.csproj" />
   </Folder>
   <Folder Name="/src/">
@@ -18,7 +16,6 @@
     <Project Path="src/CupriNet.Conjunction/CupriNet.Conjunction.csproj" />
     <Project Path="src/CupriNet.Core/CupriNet.Core.csproj" />
     <Project Path="src/CupriNet.Courier/CupriNet.Courier.csproj" />
-    <Project Path="src/CupriNet.Courier.Browser/CupriNet.Courier.Browser.csproj" />
     <Project Path="src/CupriNet.Hosting/CupriNet.Hosting.csproj" />
     <Project Path="src/CupriNet.Marks/CupriNet.Marks.csproj" />
     <Project Path="src/CupriNet.Noise/CupriNet.Noise.csproj" />

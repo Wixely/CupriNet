@@ -1,6 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk.Razor">
-  <ItemGroup>
-    <PackageReference Include="Microsoft.JSInterop" Version="10.0.14" />
-    <ProjectReference Include="../CupriNet.Courier/CupriNet.Courier.csproj" />
-  </ItemGroup>
-</Project>

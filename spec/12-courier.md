@@ -1,13 +1,13 @@
 # 12 Courier browser rendezvous
 
-Status: draft, implemented with browser adapter and signed invitations. Reviewed 2026-12-03. Owner: Codex.
+Status: draft. Implemented, with signed invitations. Reviewed 2026-12-03.
 
 ## Session boundary
 
 Courier is L1 metadata brokering. An explicitly selected Courier endpoint performs the existing mandatory Toll
 and Noise Conjunction, authenticating the public broker to a pinned Sigil. A client creates a throwaway identity
 for this connection. The broker does not join that client to the overlay or receive its direct-session identity.
-The transport is supplied as an `IVessel`; the browser binding supplies a `DataChannelVessel`.
+The transport is supplied as an `IVessel`; a browser client supplies a `DataChannelVessel`.
 
 A separate optional WebRTC listener keeps this endpoint distinct from Shrine dispatch. Its static parameters can
 be signed through `CupriNode.IntoneCourierLink`, which binds the Courier purpose and explicit STUN providers.
@@ -55,9 +55,9 @@ Hosts are IP literals or syntactically valid `.local` mDNS names, at most 253 ch
 and multicast addresses are rejected. Private and loopback addresses remain valid for local connectivity.
 There is no TURN candidate, media payload, arbitrary SDP field or generic forwarding verb.
 
-The browser adapter maps one data-only media section, gathers candidates before sending, preserves the DTLS
+A browser client maps one data-only media section, gathers candidates before sending, preserves the DTLS
 fingerprint and verifies a direct UDP selected pair. Offers use actpass; browser answers use active; the static
-broker uses ICE-lite and passive DTLS. The adapter uses the actual SCTP message ceiling. No trickle ICE is used.
+broker uses ICE-lite and passive DTLS. The client uses the actual SCTP message ceiling. No trickle ICE is used.
 
 ## Handle and proof subjects
 
@@ -130,5 +130,5 @@ a coordinator from forwarding Noise across two substituted WebRTC connections.
 
 Run the existing Consecration handshake on the invitation's Watchword after this exchange. The resulting
 signed, Veil-encrypted Conduit payload limit is `min(192 KiB, min(localCeiling, remoteCeiling) - 1024)`.
-The browser binding also caps the actual DataChannel at 256 KiB. No overlay node or coordinator connection
+A browser client also caps the actual DataChannel at 256 KiB. No overlay node or coordinator connection
 is needed for subsequent messages. The complete direct authentication has a 30-second budget.

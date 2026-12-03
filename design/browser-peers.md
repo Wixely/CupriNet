@@ -1,7 +1,7 @@
 ﻿# Browser to browser communication
 
-Status: implemented on `feature/browser-peer-rendezvous`. Reviewed: 2026-12-03. Owner: Codex.
-Review deployment settings and browser results before public rollout.
+Status: the coordinator, client API and direct-session authentication are implemented. The browser client is
+not in this repository. Review deployment settings before public rollout.
 
 Two browser peers use a public node to exchange a finite WebRTC offer and answer, then communicate directly.
 The node carries L1 coordination metadata. It never accepts a stream of L2 content, including encrypted content.
@@ -14,8 +14,8 @@ Each broker connection uses a throwaway identity; the direct-session identity an
 private invitation. Reservation ownership is proved with a separate fresh key and the Noise handshake hash.
 
 Before opening a coordinator transport, the client asks the application to approve metadata exposure and then
-pins the coordinator's Sigil. The sample remembers approved fingerprints and discovery providers locally;
-a changed key requires approval again. The coordinator sees source addresses, handles, timing, ICE credentials,
+pins the coordinator's Sigil. An application should remember approved fingerprints and discovery providers,
+and ask again when a key changes. The coordinator sees source addresses, handles, timing, ICE credentials,
 DTLS fingerprints and finite candidate lists. STUN providers also see source addresses. This is not anonymity.
 
 Courier accepts only bounded, typed data-channel connection parameters. It rejects TURN candidates, media and
@@ -27,15 +27,15 @@ and advertisements. Browser Tor support is outside this version.
 
 - `CupriNet.Courier`: socket-free broker/client, signed purpose-bound advertisements, private peer invitations
   and authenticated direct sessions. Reuses Toll, Noise, Codex, CupriMark, Consecration and signed Veil Conduits.
-- `CupriNet.Courier.Browser`: browser-native WebRTC adapter and repository-owned JavaScript module. Reliable,
-  ordered data only, finite gathered descriptions, bounded queues and send backpressure. No default discovery provider.
+- The browser side is a transport: an `IDataChannel` over the browser's `RTCPeerConnection`, wrapped in a
+  `DataChannelVessel`. It belongs with the browser client, outside this repository. It must carry reliable,
+  ordered data only, gather a finite description before sending, bound its queues and add no default discovery
+  provider.
 - `CupriNodeOptions.CourierWebRtcTransport`: separate optional broker socket with the node's subnet fence.
   `IntoneCourierLink` signs its purpose, static endpoint and explicit STUN list; ordinary links stay unchanged.
 - `StunDiscoveryServer`: optional native UDP Binding service, bounded and rate-limited, with no forwarding or
   CHANGE_REQUEST support. Separate from the authenticated ICE-lite endpoint.
 - Lodestar: opt-in Courier/STUN configuration, `courier.link` and a clearnet-only `/courier.json` advertisement.
-- [Browser sample](../samples/BrowserPeers.Host/README.md): Blazor WebAssembly client with a local ASP.NET Core
-  host, private invitations, fingerprint consent and direct messages. VS Code launch configuration is included.
 
 A broker connection reserves a handle or submits one offer. The requester pays Tribute before target lookup.
 The broker assigns a random attempt ID; the target answers or refuses. Deadlines and connection, source,
@@ -46,32 +46,19 @@ The direct peer session authenticates the invited host's identity, binds the act
 inside Noise, negotiates the smaller message ceiling, then runs Consecration. This prevents a coordinator from
 substituting identities or splicing separate WebRTC connections while forwarding authentication traffic.
 The Conduit payload limit reserves 1024 bytes for framing and authentication and never exceeds 192 KiB.
-After connection, the sample closes both coordinator connections. See [the wire format](../spec/12-courier.md).
+After connection, a client closes both coordinator connections. See [the wire format](../spec/12-courier.md).
 
 ## Validation
-
-Verified on Windows with two independent Chromium 147.0.7727.15 contexts through the existing MCPHub browser service:
-
-- Invitation creation, inspection, explicit consent, browser-to-managed-node coordination and browser-to-browser ICE.
-- STUN gathering produced host and server-reflexive candidates using the new standalone discovery service.
-- Noise, DTLS binding and Consecration completed; signed, encrypted messages arrived in both directions.
-- After stopping the coordinator and HTTP host, both browsers continued exchanging messages directly.
-- Disconnect/reset returned both peers to Ready. TURN configuration was rejected, and an unreachable
-  loopback UDP candidate failed without a relay fallback.
 
 Automated tests cover protocol bounds, reservation ownership, consent before transport creation, broker pinning,
 expiry, wrong networks, signed endpoint/discovery tampering, substituted peer identities and DTLS pipes,
 negotiated 64 KiB message ceilings, cancellation, admission limits, Tor suppression and real UDP STUN Binding.
 Existing native Ferryman, Shrine and Tor tests remain in the full test gate.
-The final full suite passed all 600 tests; the browser sample published and the browser package included its static assets.
 
-The browser sample uses the managed WebAssembly runtime with `WasmBuildNative=false`. AOT is deferred because
-the user excluded Python and Node tooling. Browser JavaScript runs in the browser; no package-manager build step
-or CDN dependency was introduced. CPU, throughput and startup performance have not been benchmarked.
-
-The optional Tor dependency could not restore from GitHub Packages in this environment. Validation used locally
-packed public release tags CupriTor `v0.1.5` and CupriCurve `v0.1.0`, preserving pinned versions. The existing ignored
-`nuget.local.config` name holds the local feed override; no credentials or feed changes belong in source.
+A prototype browser client, since removed from this repository, was run in two Chromium 147 contexts on one
+Windows machine: coordination, STUN gathering, authentication and direct messages in both directions, including
+after the coordinator stopped. Nothing has been tested across a WAN or in other browsers. CPU, throughput and
+startup performance have not been benchmarked.
 
 ## Networking cost
 
@@ -94,13 +81,8 @@ transport needs an explicit counter, replay-protection and authentication design
 
 ## Follow-up
 
-No public service has been updated. Chromium testing so far used one Windows machine, not a WAN NAT matrix.
+No public service has been updated.
 
-| Action | Owner | Acceptance condition |
-| --- | --- | --- |
-| Review and deploy the public coordinator | User | Approve branch and opt-in ports/discovery settings; verify fresh signed advertisement over HTTPS |
-| Test separate networks and browsers | Codex; network participants TBD | Record browser versions, LAN/WAN reachability, blocked UDP failure and cleanup |
-| Integrate Funtown and its Rust/WASM client | Codex | Consumer protocol/vector tests, invitation UX and gameplay replication tested against this coordinator |
-| Benchmark and consider AOT | TBD | Measure setup, CPU and throughput; approve required toolchain before changing the build |
-
-The CupriNet browser path is implemented. Funtown replication and a Rust consumer are separate integration work.
+- Build the browser client outside this repository.
+- Test separate networks and browsers: record versions, LAN/WAN reachability, blocked UDP and cleanup.
+- Review the opt-in ports and discovery settings before deploying a public coordinator.

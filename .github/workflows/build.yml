@@ -45,8 +45,6 @@ jobs:
           --configfile nuget.config
       - name: Test (core library + full suite)
         run: dotnet test tests/CupriNet.UnitTests/CupriNet.UnitTests.csproj -c Release
-      - name: Publish browser peers sample (managed WebAssembly)
-        run: dotnet publish samples/BrowserPeers.Host/BrowserPeers.Host.csproj -c Release -o artifacts/browser-peers
 
   # ---------------------------------------------------------------------------
   # NuGet packages for the core library (all src/ projects, one shared version)

@@ -2,16 +2,6 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Browser peers (local coordinator and sample)",
-      "type": "coreclr",
-      "request": "launch",
-      "preLaunchTask": "build-browser-peers",
-      "program": "${workspaceFolder}/samples/BrowserPeers.Host/bin/Debug/net10.0/BrowserPeers.Host.dll",
-      "cwd": "${workspaceFolder}/samples/BrowserPeers.Host",
-      "console": "internalConsole",
-      "env": { "ASPNETCORE_ENVIRONMENT": "Development" }
-    },
-    {
       "name": "CupriChatLite",
       "type": "coreclr",
       "request": "launch",
