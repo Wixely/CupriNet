@@ -92,12 +92,15 @@ the expected identity in their invitation. A successful Result is not an authent
 
 Both link types use `cuprinet://<purpose>/<base64url>`, without padding. Decoded bytes are Codex
 `bytes(body) || bytes(signature[64])`. Reject trailing bytes and URIs longer than 32768 characters.
-Signatures are Ed25519 over the entire body. Component `courier-links` currently accepts ordinal 1.
+Every body begins with `version:u8`. Component `courier-links` currently accepts ordinal 1.
+
+Signatures are Ed25519 over `label || 0x00 || body`, the rule for every signed document (02 §2.4). The label is
+`cuprinet/courier/broker-link/v<version>` for a broker link and `cuprinet/courier/invitation/v<version>` for an
+invitation, so neither signature is valid as the other.
 
 Broker purpose is `courier`. Its body is:
 
-`string("cuprinet/courier/broker-link/v1") || version:u8 || bytes(IntonationCodec document) ||
-varuint(stunCount) || string(stunServer)*`.
+`version:u8 || bytes(IntonationCodec document) || varuint(stunCount) || string(stunServer)*`.
 
 The ordinary signed Intonation must validate against the expected Concordium, have a static WebRTC endpoint
 and at least one valid clearnet beacon, and contain no Shrine, Litany or relay routes. The outer signature uses
@@ -107,17 +110,19 @@ STUN provider is added. A broker link is valid for at most 24 hours, with 120 se
 
 Invitation purpose is `meet`. Its body is:
 
-`string("cuprinet/courier/invitation/v1") || version:u8 || bytes(peerSealPublicKey[32]) ||
-string(brokerLinkUri) || bytes(handle[32]) || string(Watchword) || issued:u64 || expires:u64`.
+`version:u8 || bytes(peerSealPublicKey[32]) || string(brokerLinkUri) || bytes(handle[32]) ||
+string(Watchword) || issued:u64 || expires:u64`.
 
 The invited peer signs this body. Unix times are nonnegative signed-64-bit-compatible seconds; validity is
-at most 24 hours and cannot outlast the broker link. Validate the broker against the application's expected
-Concordium as well as the invitation signature and expiry before connecting. The invitation is a private
+at most 24 hours and cannot outlast the broker link. A client MUST validate the broker link against the
+Concordium the application expects, not the one the invitation names, as well as the invitation signature and
+expiry, before connecting. The invitation is a private
 capability containing the channel secret; it is never sent to the broker or stored in server URL queries.
 
 ## Direct peer authentication
 
-After the reliable ordered DataChannel opens, both peers use the existing Toll and Noise Conjunction.
+After the reliable ordered DataChannel opens, both peers use the existing Toll and Conjunction ([04](04-conjunction.md)),
+in whichever version the two share. A coordinator or peer that requires Conjunction v3 refuses v2 here as anywhere.
 The requester initiates and pins the invited host's Sigil. Each reads the actual local and remote DTLS
 fingerprints from its WebRTC connection. Define:
 

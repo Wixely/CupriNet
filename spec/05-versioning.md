@@ -104,6 +104,9 @@ Every other component is at ordinal 1 (Functionality, Active), with floor 0 and 
 | `conduit` | accepted (Pilgrimage path only) | u8 | [10 §10.7](10-shrines.md) |
 | `ferryman` | accepted | u8 | [11 §11.5](11-traversal.md) |
 | `relay-route` | accepted | u8 | [06 §6.4.4](06-identity-and-documents.md) |
+| `courier` | accepted | u8 | [12](12-courier.md) |
+| `courier-links` | accepted | u8 | [12](12-courier.md) |
+| `courier-peer` | accepted | u8 | [12](12-courier.md) |
 | `known-peer` | accepted | u8 | local storage only; not on the wire |
 
 *Reference:* `src/CupriNet.Marks/CupriMarks.cs:34-200`.

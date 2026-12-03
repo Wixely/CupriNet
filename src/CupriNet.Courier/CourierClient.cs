@@ -25,7 +25,7 @@ public sealed class CourierClient : IAsyncDisposable
     /// <summary>Checks relay consent before opening any transport, then pins the broker's identity.</summary>
     public static async Task<CourierClient> ConnectAsync(
         Func<CancellationToken, Task<IVessel>> connect, Sigil expectedBroker, Concordium network, ICryptoSuite suite,
-        Func<Sigil, Task<bool>> approveRelay, CancellationToken cancellationToken = default)
+        Func<Sigil, Task<bool>> approveRelay, CancellationToken cancellationToken = default, bool requirePostQuantum = false)
     {
         ArgumentNullException.ThrowIfNull(connect);
         ArgumentNullException.ThrowIfNull(approveRelay);
@@ -39,7 +39,7 @@ public sealed class CourierClient : IAsyncDisposable
         {
             await Toll.SolveAsync(raw, timeout.Token).ConfigureAwait(false);
             var paired = await NoiseConjunction.InitiateAsync(raw, NodeIdentity.Generate(suite), network, suite,
-                expectedPeer: expectedBroker, cancellationToken: timeout.Token).ConfigureAwait(false);
+                expectedPeer: expectedBroker, cancellationToken: timeout.Token, requirePostQuantum: requirePostQuantum).ConfigureAwait(false);
             noise = paired.Vessel;
             var hello = await CourierBroker.Receive(noise, timeout.Token).ConfigureAwait(false);
             if (hello.Verb != CourierVerb.Hello) throw new CodexFormatException("Expected Courier capabilities.");

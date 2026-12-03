@@ -72,7 +72,8 @@ Every signature and KDF use is listed here. All strings are UTF-8 with no termin
 | Consecration | HKDF info `cuprinet/arcanum/consecration/{initiator,responder}/v1`, `cuprinet/arcanum/veil-session/v1` | [08 §8.4](08-channels.md) |
 | Admission commitment | `SHA-256(string("cuprinet/admission/v2") ‖ string(role) ‖ …)`, label length-prefixed | [08 §8.5.4](08-channels.md) |
 | Ferryman | handle `"cuprinet/ferryman/handle/v2"` (raw), over a rendezvous key; reserve `bytes("cuprinet/ferryman/reserve/v2")`, signed by that key | [11 §11.5](11-traversal.md) |
-| Signed documents (Intonation, PeerRecord, Decree, LanPresence, ChannelDescriptor, Investiture, AscensionLink) | Ed25519 over `label ‖ 0x00 ‖ body`, label raw; see the table below | [06 §6.2](06-identity-and-documents.md), [08](08-channels.md) |
+| Courier | handle `string("cuprinet/courier/handle/v1")`; reserve `string("cuprinet/courier/reserve/v1")`, signed by the rendezvous key; Tribute `string("cuprinet/courier/request/v1")`; DTLS binding `string("cuprinet/courier/dtls-binding/v1")`. All length-prefixed | [12](12-courier.md) |
+| Signed documents (Intonation, PeerRecord, Decree, LanPresence, ChannelDescriptor, Investiture, AscensionLink, Courier broker link, Courier invitation) | Ed25519 over `label ‖ 0x00 ‖ body`, label raw; see the table below | [06 §6.2](06-identity-and-documents.md), [08](08-channels.md) |
 | Veil keys | HKDF info `cuprinet/arcanum/veil/{epistle,conduit,oracle,auspice}/{initiator,responder}/v1` | [09 §9.1](09-rites.md) |
 | Reliable UDP connection id | `SHA-256("cuprinet/arq/connection/v1" ‖ sessionId)[0..8]`, label raw | [03 §3.4](03-transport.md) |
 
@@ -88,6 +89,8 @@ version is under the signature twice: in the body and in the label.
 | Investiture | `cuprinet/investiture/v<version>` (currently `v2`) |
 | PeerRecord | `cuprinet/peer-record/v1` (the record carries no version) |
 | AscensionLink | `cuprinet/ascension/v1` (the link carries no version) |
+| Courier broker link | `cuprinet/courier/broker-link/v<version>` (currently `v1`) |
+| Courier invitation | `cuprinet/courier/invitation/v<version>` (currently `v1`) |
 
 A verifier MUST build the signature input from the label for the document type it is verifying. The `0x00` ends the
 label, so no label is a prefix of another label followed by a body.

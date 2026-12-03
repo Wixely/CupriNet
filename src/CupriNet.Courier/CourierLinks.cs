@@ -13,6 +13,7 @@ public sealed record CourierBrokerLink(Intonation Endpoint, byte[] Signature, st
 {
     public override string ToString() => "CourierBrokerLink";
     public const string Prefix = "cuprinet://courier/";
+    private const string Document = "courier/broker-link";
     public IReadOnlyList<string> DiscoveryServers => StunServers ?? [];
     public static CourierBrokerLink Create(Intonation endpoint, NodeIdentity broker, ICryptoSuite suite, string[]? stunServers = null)
     {
@@ -20,7 +21,7 @@ public sealed record CourierBrokerLink(Intonation Endpoint, byte[] Signature, st
             throw new ArgumentException("The Courier endpoint must belong to this broker and support WebRTC.");
         var draft = new CourierBrokerLink(endpoint, [], stunServers is null ? [] : (string[])stunServers.Clone());
         draft.ValidateDiscovery();
-        return draft with { Signature = suite.CreateSigner(broker.Seal.PrivateKey).Sign(draft.Body()) };
+        return draft with { Signature = suite.CreateSigner(broker.Seal.PrivateKey).Sign(LinkEncoding.Signed(Document, draft.Body())) };
     }
 
     public string ToUri() => LinkEncoding.Uri(Prefix, Body(), Signature);
@@ -33,14 +34,14 @@ public sealed record CourierBrokerLink(Intonation Endpoint, byte[] Signature, st
             || Endpoint.Beacons.Any(b => b.Kind == EndpointKind.Onion || Uri.CheckHostName(b.Host) == UriHostNameType.Unknown)
             || Endpoint.Shrine is not null || Endpoint.Litany.Count != 0 || Endpoint.RelayRoutes.Count != 0
             || !LinkEncoding.ValidTimes(Endpoint.IssuedAtUnix, Endpoint.SeveranceUnix, now)
-            || !suite.Verifier.Verify(Body(), Signature, Endpoint.InviterSealPublicKey))
+            || !suite.Verifier.Verify(LinkEncoding.Signed(Document, Body()), Signature, Endpoint.InviterSealPublicKey))
             throw new CodexFormatException("Courier broker link is invalid, expired or belongs to another network.");
     }
 
     public static CourierBrokerLink Parse(string uri)
     {
         var (body, signature) = LinkEncoding.Parse(uri, Prefix);
-        var r = LinkEncoding.Reader(body, "cuprinet/courier/broker-link/v1");
+        var r = LinkEncoding.Reader(body);
         var (endpoint, _) = IntonationCodec.Decode(r.ReadBytes());
         var count = r.ReadVarUInt();
         if (count > 4) throw new CodexFormatException("Too many address-discovery servers.");
@@ -52,7 +53,7 @@ public sealed record CourierBrokerLink(Intonation Endpoint, byte[] Signature, st
 
     private byte[] Body()
     {
-        var w = LinkEncoding.Writer("cuprinet/courier/broker-link/v1");
+        var w = LinkEncoding.Writer();
         w.WriteBytes(IntonationCodec.Encode(Endpoint));
         w.WriteVarUInt((ulong)DiscoveryServers.Count);
         foreach (var server in DiscoveryServers) w.WriteString(server);
@@ -85,6 +86,7 @@ public sealed record CourierInvitation(byte[] PeerPublicKey, CourierBrokerLink B
 {
     public override string ToString() => "CourierInvitation (private)";
     public const string Prefix = "cuprinet://meet/";
+    private const string Document = "courier/invitation";
     public Sigil PeerSigil => Sigil.FromSealPublicKey(PeerPublicKey);
     public Concordium Network => Broker.Endpoint.Network;
 
@@ -95,7 +97,7 @@ public sealed record CourierInvitation(byte[] PeerPublicKey, CourierBrokerLink B
         var draft = new CourierInvitation(peer.PublicKey.ToArray(), broker, (byte[])handle.Clone(), channel.ToString(),
             now.ToUnixTimeSeconds(), Math.Min(now.Add(lifetime).ToUnixTimeSeconds(), broker.Endpoint.SeveranceUnix), []);
         draft.CheckShape(now);
-        return draft with { Signature = suite.CreateSigner(peer.Seal.PrivateKey).Sign(draft.Body()) };
+        return draft with { Signature = suite.CreateSigner(peer.Seal.PrivateKey).Sign(LinkEncoding.Signed(Document, draft.Body())) };
     }
 
     public string ToUri() => LinkEncoding.Uri(Prefix, Body(), Signature);
@@ -104,7 +106,7 @@ public sealed record CourierInvitation(byte[] PeerPublicKey, CourierBrokerLink B
     {
         CheckShape(now);
         Broker.Validate(network, suite, now);
-        if (!suite.Verifier.Verify(Body(), Signature, PeerPublicKey))
+        if (!suite.Verifier.Verify(LinkEncoding.Signed(Document, Body()), Signature, PeerPublicKey))
             throw new CodexFormatException("The peer invitation signature is invalid.");
         Watchword.TryParse(ChannelCode, out var channel);
         return channel!;
@@ -113,7 +115,7 @@ public sealed record CourierInvitation(byte[] PeerPublicKey, CourierBrokerLink B
     public static CourierInvitation Parse(string uri)
     {
         var (body, signature) = LinkEncoding.Parse(uri, Prefix);
-        var r = LinkEncoding.Reader(body, "cuprinet/courier/invitation/v1");
+        var r = LinkEncoding.Reader(body);
         var key = r.ReadBytes().ToArray();
         var broker = CourierBrokerLink.Parse(r.ReadString());
         var handle = r.ReadBytes().ToArray();
@@ -130,7 +132,7 @@ public sealed record CourierInvitation(byte[] PeerPublicKey, CourierBrokerLink B
 
     private byte[] Body()
     {
-        var w = LinkEncoding.Writer("cuprinet/courier/invitation/v1");
+        var w = LinkEncoding.Writer();
         w.WriteBytes(PeerPublicKey);
         w.WriteString(Broker.ToUri());
         w.WriteBytes(Handle);
@@ -157,21 +159,28 @@ internal static class LinkEncoding
         => issued >= 0 && issued <= now.ToUnixTimeSeconds() + 120 && expiry > now.ToUnixTimeSeconds()
             && expiry > issued && expiry - issued <= 86400;
 
-    public static CodexWriter Writer(string domain)
+    /// <summary>A link body begins with its version; the rest is the document's own fields.</summary>
+    public static CodexWriter Writer()
     {
         var w = new CodexWriter();
-        w.WriteString(domain);
         w.WriteByte(checked((byte)CupriMarks.Supported(CupriMarks.CourierLinks).Max));
         return w;
     }
 
-    public static CodexReader Reader(ReadOnlySpan<byte> body, string domain)
+    public static CodexReader Reader(ReadOnlySpan<byte> body)
     {
         var r = new CodexReader(body);
-        if (r.ReadString() != domain || !CupriMarks.Accepts(CupriMarks.CourierLinks, r.ReadByte()))
-            throw new CodexFormatException("Unsupported Courier link type or version.");
+        if (!CupriMarks.Accepts(CupriMarks.CourierLinks, r.ReadByte()))
+            throw new CodexFormatException("Unsupported Courier link version.");
         return r;
     }
+
+    /// <summary>
+    /// What a Seal signs for a link: <c>cuprinet/&lt;document&gt;/v&lt;version&gt; ‖ 0x00 ‖ body</c>, as every signed
+    /// document does. The label names the kind of link, so a broker link is never valid as an invitation.
+    /// </summary>
+    public static byte[] Signed(string document, byte[] body)
+        => SealDomain.Input(SealDomain.Label(document, body[0]), body);
 
     public static string Uri(string prefix, byte[] body, byte[] signature)
     {

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using CupriNet.Abstractions;
+using CupriNet.Alembic;
 using CupriNet.Arcanum;
 using CupriNet.Codex;
 using CupriNet.Core;
@@ -55,6 +56,37 @@ public class CourierPeerTests
     }
 
     [Fact]
+    public void LinkSignatures_AreMadeUnderTheDocumentLabel()
+    {
+        var (invite, _, _) = Invitation();
+        var suite = CryptoSuites.Secure();
+
+        // Every Seal signature covers label ‖ 0x00 ‖ body, and the label names the kind of link.
+        var (brokerBody, brokerSignature) = LinkEncoding.Parse(invite.Broker.ToUri(), CourierBrokerLink.Prefix);
+        var brokerKey = invite.Broker.Endpoint.InviterSealPublicKey;
+        Assert.True(suite.Verifier.Verify(SealDomain.Input("cuprinet/courier/broker-link/v1", brokerBody), brokerSignature, brokerKey));
+        Assert.False(suite.Verifier.Verify(brokerBody, brokerSignature, brokerKey));
+        Assert.False(suite.Verifier.Verify(SealDomain.Input("cuprinet/courier/invitation/v1", brokerBody), brokerSignature, brokerKey));
+
+        var (body, signature) = LinkEncoding.Parse(invite.ToUri(), CourierInvitation.Prefix);
+        Assert.True(suite.Verifier.Verify(SealDomain.Input("cuprinet/courier/invitation/v1", body), signature, invite.PeerPublicKey));
+        Assert.False(suite.Verifier.Verify(body, signature, invite.PeerPublicKey));
+    }
+
+    [Fact]
+    public async Task Joining_RefusesAnInvitationForAnotherNetwork()
+    {
+        var (invite, _, _) = Invitation();
+        var suite = CryptoSuites.Secure();
+        var (_, b) = CourierTests.PairChannel.Create();
+
+        // The invitation is valid, for its own Concordium. The application expects a different one.
+        await Assert.ThrowsAsync<CodexFormatException>(() => CourierPeerSession.JoinAsync(
+            new DataChannelVessel(b), NodeIdentity.Generate(suite), invite, new("another.network"),
+            new byte[32], new byte[32], suite));
+    }
+
+    [Fact]
     public void ChangedHandleEndpointAndDiscovery_AreNotAuthenticatedByTheOldSignature()
     {
         var (invite, _, _) = Invitation();
@@ -78,7 +110,7 @@ public class CourierPeerTests
         a.MessageLimit = 65536; b.MessageLimit = 262144;
         var offer = RandomNumberGenerator.GetBytes(32); var answer = RandomNumberGenerator.GetBytes(32);
         var accepting = CourierPeerSession.AcceptAsync(new DataChannelVessel(a), host, channel, Network, answer, offer, suite, ct);
-        await using var guest = await CourierPeerSession.JoinAsync(new DataChannelVessel(b), NodeIdentity.Generate(suite), invite, offer, answer, suite, ct);
+        await using var guest = await CourierPeerSession.JoinAsync(new DataChannelVessel(b), NodeIdentity.Generate(suite), invite, Network, offer, answer, suite, ct);
         await using var accepted = await accepting;
         Assert.Equal(host.Sigil, guest.PeerSigil);
         Assert.Equal(65536 - 1024, guest.Conduits.MaxPayloadBytes);
@@ -119,7 +151,7 @@ public class CourierPeerTests
         var accepting = CourierPeerSession.AcceptAsync(new DataChannelVessel(a), substitution == "identity" ? NodeIdentity.Generate(suite) : host,
             substitution == "channel" ? Watchword.Generate("WrongChannel") : channel, Network,
             substitution == "dtls" ? RandomNumberGenerator.GetBytes(32) : answer, offer, suite, cts.Token);
-        var joining = CourierPeerSession.JoinAsync(new DataChannelVessel(b), NodeIdentity.Generate(suite), invite, offer, answer, suite, cts.Token);
+        var joining = CourierPeerSession.JoinAsync(new DataChannelVessel(b), NodeIdentity.Generate(suite), invite, Network, offer, answer, suite, cts.Token);
         await Assert.ThrowsAnyAsync<Exception>(() => Task.WhenAll(accepting, joining));
         Assert.False(accepting.IsCompletedSuccessfully && joining.IsCompletedSuccessfully);
     }

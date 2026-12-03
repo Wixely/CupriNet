@@ -27,22 +27,29 @@ public sealed class CourierPeerSession : IAsyncDisposable
     public Sigil PeerSigil { get; }
     public ConduitSession Conduits { get; }
 
+    /// <summary>
+    /// Joins the session an invitation describes. <paramref name="network"/> is the Concordium the application
+    /// expects: an invitation for any other is refused, so a link cannot move a client onto a network it did not choose.
+    /// </summary>
     public static async Task<CourierPeerSession> JoinAsync(IVessel vessel, NodeIdentity identity, CourierInvitation invitation,
-        byte[] localFingerprint, byte[] remoteFingerprint, ICryptoSuite suite, CancellationToken cancellationToken = default)
+        Concordium network, byte[] localFingerprint, byte[] remoteFingerprint, ICryptoSuite suite,
+        CancellationToken cancellationToken = default, bool requirePostQuantum = false)
     {
         Watchword channel;
-        try { channel = invitation.Validate(invitation.Network, suite, DateTimeOffset.UtcNow); }
+        try { channel = invitation.Validate(network, suite, DateTimeOffset.UtcNow); }
         catch { await vessel.DisposeAsync().ConfigureAwait(false); throw; }
-        return await Open(vessel, identity, channel, invitation.Network, suite, true, invitation.PeerSigil,
-            localFingerprint, remoteFingerprint, cancellationToken).ConfigureAwait(false);
+        return await Open(vessel, identity, channel, network, suite, true, invitation.PeerSigil,
+            localFingerprint, remoteFingerprint, requirePostQuantum, cancellationToken).ConfigureAwait(false);
     }
 
     public static Task<CourierPeerSession> AcceptAsync(IVessel vessel, NodeIdentity identity, Watchword channel, Concordium network,
-        byte[] localFingerprint, byte[] remoteFingerprint, ICryptoSuite suite, CancellationToken cancellationToken = default)
-        => Open(vessel, identity, channel, network, suite, false, null, localFingerprint, remoteFingerprint, cancellationToken);
+        byte[] localFingerprint, byte[] remoteFingerprint, ICryptoSuite suite, CancellationToken cancellationToken = default,
+        bool requirePostQuantum = false)
+        => Open(vessel, identity, channel, network, suite, false, null, localFingerprint, remoteFingerprint, requirePostQuantum, cancellationToken);
 
     private static async Task<CourierPeerSession> Open(IVessel vessel, NodeIdentity identity, Watchword channel, Concordium network,
-        ICryptoSuite suite, bool initiator, Sigil? expected, byte[] localFingerprint, byte[] remoteFingerprint, CancellationToken ct)
+        ICryptoSuite suite, bool initiator, Sigil? expected, byte[] localFingerprint, byte[] remoteFingerprint,
+        bool requirePostQuantum, CancellationToken ct)
     {
         NoiseVessel? noise = null;
         try
@@ -56,8 +63,8 @@ public sealed class CourierPeerSession : IAsyncDisposable
             if (initiator) await Toll.SolveAsync(vessel, timeout.Token).ConfigureAwait(false);
             else await Toll.IssueAndVerifyAsync(vessel, Toll.NewSecret(), vessel.RemoteEndPoint, DateTimeOffset.UtcNow, timeout.Token).ConfigureAwait(false);
             var peer = initiator
-                ? await NoiseConjunction.InitiateAsync(vessel, identity, network, suite, expectedPeer: expected, cancellationToken: timeout.Token).ConfigureAwait(false)
-                : await NoiseConjunction.AcceptAsync(vessel, identity, network, suite, timeout.Token).ConfigureAwait(false);
+                ? await NoiseConjunction.InitiateAsync(vessel, identity, network, suite, expectedPeer: expected, cancellationToken: timeout.Token, requirePostQuantum: requirePostQuantum).ConfigureAwait(false)
+                : await NoiseConjunction.AcceptAsync(vessel, identity, network, suite, timeout.Token, requirePostQuantum).ConfigureAwait(false);
             noise = peer.Vessel;
             // Bind authentication to this DTLS connection. A broker splicing two pipes gets different bindings.
             var w = new CodexWriter();
