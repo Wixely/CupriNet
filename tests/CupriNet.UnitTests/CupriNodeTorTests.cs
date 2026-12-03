@@ -125,6 +125,7 @@ public class CupriNodeTorTests
         var now = DateTimeOffset.UtcNow;
 
         var fake = new FakeOnionTransport((_, _) => throw new InvalidOperationException());
+        var courier = new WebRtcAdmissionTests.FakeWebRtcTransport();
         await using var node = await CupriNode.CreateAsync(new CupriNodeOptions
         {
             Concordium = "tor.test",
@@ -132,6 +133,7 @@ public class CupriNodeTorTests
             Mode = ReachabilityMode.TorOnly,
             SecretStore = new DurableStore(),
             OnionTransport = fake,
+            CourierWebRtcTransport = courier,
             ListenAddress = IPAddress.Any, // TorOnly must override this to loopback
         }, ct);
 
@@ -145,6 +147,8 @@ public class CupriNodeTorTests
         // The link carries ONLY the onion beacon — no Host/Mapped that would tie it to an IP.
         Assert.NotEmpty(intonation!.Beacons);
         Assert.All(intonation.Beacons, b => Assert.Equal(EndpointKind.Onion, b.Kind));
+        Assert.False(courier.Started);
+        Assert.Throws<CupriNodeException>(() => node.IntoneCourier(TimeSpan.FromMinutes(5), now));
     }
 
     [Fact]

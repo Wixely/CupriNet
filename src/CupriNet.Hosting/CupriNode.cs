@@ -140,6 +140,8 @@ public sealed partial class CupriNode : IAsyncDisposable
         node.StartPortMapping();
         node.StartTor();
         node.StartWebRtc();
+        try { await node.StartCourierAsync().ConfigureAwait(false); }
+        catch { await node.DisposeAsync().ConfigureAwait(false); throw; }
         node.StartAcceptDispatch();
         return node;
     }
@@ -853,6 +855,7 @@ public sealed partial class CupriNode : IAsyncDisposable
         DisposeLan();
         await DisposeTorAsync().ConfigureAwait(false);
         await DisposeWebRtcAsync().ConfigureAwait(false);
+        await DisposeCourierAsync().ConfigureAwait(false);
         await DisposeOverlayAsync().ConfigureAwait(false);
         await DisposeShrineListenerAsync().ConfigureAwait(false);
         await _listener.DisposeAsync().ConfigureAwait(false);

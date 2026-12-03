@@ -1,0 +1,16 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #10191b; color: #e6f0ed; }
+body { margin: 0; }
+main { max-width: 760px; padding: 28px 20px; margin: auto; }
+h1 { color: #f3b77b; }
+section { border-top: 1px solid #385052; padding: 18px 0; }
+p { line-height: 1.5; }
+label { display: block; margin: 12px 0 6px; }
+button, input, textarea { font: inherit; }
+button { padding: 10px 14px; margin: 6px 6px 6px 0; background: #f3b77b; color: #172424; border: 0; border-radius: 6px; }
+button:disabled { opacity: .4; }
+textarea { display: block; width: 100%; min-height: 68px; resize: vertical; box-sizing: border-box; }
+textarea, input:not([type=checkbox]) { background: #17282a; color: #eef9f4; border: 1px solid #638282; padding: 8px; border-radius: 4px; }
+.fingerprint { overflow-wrap: anywhere; font-family: monospace; }
+.error, #blazor-error-ui { color: #ffb9b9; }
+li { overflow-wrap: anywhere; margin-bottom: 8px; }
+#blazor-error-ui { display: none; position: fixed; bottom: 0; padding: 16px; background: #452c2c; }

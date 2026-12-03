@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../CupriNet.Arcanum/CupriNet.Arcanum.csproj" />
+    <ProjectReference Include="../CupriNet.Rites/CupriNet.Rites.csproj" />
+    <InternalsVisibleTo Include="CupriNet.UnitTests" />
+    <ProjectReference Include="../CupriNet.Conjunction/CupriNet.Conjunction.csproj" />
+    <ProjectReference Include="../CupriNet.Core/CupriNet.Core.csproj" />
+    <ProjectReference Include="../CupriNet.Concordance/CupriNet.Concordance.csproj" />
+  </ItemGroup>
+</Project>

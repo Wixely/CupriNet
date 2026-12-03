@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.14" />
+    <ProjectReference Include="../BrowserPeers.Client/BrowserPeers.Client.csproj" />
+    <ProjectReference Include="../../src/CupriNet.WebRtc/CupriNet.WebRtc.csproj" />
+  </ItemGroup>
+</Project>

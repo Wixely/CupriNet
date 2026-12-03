@@ -7,6 +7,7 @@ using CupriNet.Hosting;
 using CupriNet.Persistence;
 using CupriNet.Tor;
 using CupriNet.WebRtc;
+using CupriNet.Traversal;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -32,6 +33,9 @@ public sealed class LodestarService : BackgroundService
 
     // The concrete WebRTC transport (when EnableWebRtc), kept so its bound endpoint can be logged after startup.
     private CupriWebRtcTransport? _webRtc;
+    private CupriWebRtcTransport? _courier;
+    private StunDiscoveryServer? _stun;
+    private string[] _courierDiscovery = [];
 
     public LodestarService(
         IOptions<LodestarOptions> options,
@@ -63,6 +67,8 @@ public sealed class LodestarService : BackgroundService
         }
         catch (Exception ex)
         {
+            if (_stun is not null) await _stun.DisposeAsync().ConfigureAwait(false);
+            if (_courier is not null) await _courier.DisposeAsync().ConfigureAwait(false);
             _log.LogCritical(ex, "Lodestar failed to start.");
             _lifetime.StopApplication();
             return;
@@ -97,6 +103,7 @@ public sealed class LodestarService : BackgroundService
             try { await node.SaveOverlayStateAsync(CancellationToken.None).ConfigureAwait(false); }
             catch (Exception ex) { _log.LogDebug(ex, "Final overlay save failed."); }
             await node.DisposeAsync().ConfigureAwait(false);
+            if (_stun is not null) await _stun.DisposeAsync().ConfigureAwait(false);
             _log.LogInformation("Lodestar stopped.");
         }
     }
@@ -154,6 +161,21 @@ public sealed class LodestarService : BackgroundService
             _log.LogInformation("WebRTC is ignored in onion-only mode (it is a clearnet UDP transport).");
         }
         _webRtc = webRtc;
+        if (!onionOnly && _options.EnableCourier)
+            _courier = new CupriWebRtcTransport(new IPEndPoint(ParseAddress(_options.ListenAddress), _options.CourierPort));
+        var discovery = new List<string>(_options.CourierStunServers);
+        if (!onionOnly && _options.EnableStunDiscovery)
+        {
+            var fence = AddressPolicy.Parse(_options.AllowedSubnets, _options.DeniedSubnets);
+            _stun = new(new IPEndPoint(ParseAddress(_options.ListenAddress), _options.StunPort), fence.IsAllowed);
+            _stun.Start();
+            var host = _options.PublicHost ?? _options.ListenAddress;
+            if (IPAddress.TryParse(host, out var hostIp) && hostIp.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+                host = $"[{host}]";
+            if (host is not ("0.0.0.0" or "::" or "[::]" or "any"))
+                discovery.Add($"stun:{host}:{_stun.LocalEndPoint.Port}");
+        }
+        _courierDiscovery = discovery.Distinct(StringComparer.Ordinal).ToArray();
 
         // Clearnet reachability is dropped only in onion-only mode; dual-stack advertises it alongside the onion.
         var advertised = onionOnly ? null : BuildAdvertisedBeacons();
@@ -169,6 +191,7 @@ public sealed class LodestarService : BackgroundService
             Moniker = _options.Moniker,   // self-asserted display name, carried unverified in link + peer record
             OnionTransport = onion,
             WebRtcTransport = webRtc,     // optional browser entry point; advertises its params in the link
+            CourierWebRtcTransport = _courier,
 
             // Standard + an OnionTransport = dual-stack (clearnet AND onion); TorOnly enforces onion-only.
             Mode = onionOnly ? ReachabilityMode.TorOnly : ReachabilityMode.Standard,
@@ -189,7 +212,13 @@ public sealed class LodestarService : BackgroundService
             Power = PowerProfile.Unmetered,
         }, ct).ConfigureAwait(false);
 
-        return node;
+        try
+        {
+            if (_courier is not null)
+                _ = node.IntoneCourierLink(TimeSpan.FromMinutes(30), DateTimeOffset.UtcNow, _courierDiscovery);
+            return node;
+        }
+        catch { await node.DisposeAsync().ConfigureAwait(false); throw; }
     }
 
     /// <summary>Log who we are and, importantly, our own connection link — the one operators share to grow the network.</summary>
@@ -271,6 +300,9 @@ public sealed class LodestarService : BackgroundService
             {
                 var path = Path.Combine(dataDir, "lodestar.link");
                 File.WriteAllText(path, link + Environment.NewLine);
+                if (_courier is not null)
+                    File.WriteAllText(Path.Combine(dataDir, "courier.link"), node.IntoneCourierLink(
+                        TimeSpan.FromHours(Math.Min(24, _options.SelfLinkLifetimeHours)), DateTimeOffset.UtcNow, _courierDiscovery).ToUri() + Environment.NewLine);
                 _log.LogInformation("Wrote this node's link to {Path}", path);
             }
             catch (Exception ex) { _log.LogDebug(ex, "Could not write lodestar.link."); }
@@ -429,6 +461,8 @@ public sealed class LodestarService : BackgroundService
         int? torFacePort = split ? FreeLocalPort() : null;
 
         var server = new LodestarWebServer(provider, node, _options.Concordium, refresh, clearnetFace, torFacePort, _log, _options.WebDebug);
+        if (_courier is not null)
+            server.CourierLink = () => node.IntoneCourierLink(TimeSpan.FromMinutes(30), DateTimeOffset.UtcNow, _courierDiscovery).ToUri();
 
         if (split && torFacePort is int tfp)
             _ = Task.Run(() => PublishWebOnionAsync(node, server, dataDir, tfp, ct), ct);

@@ -30,6 +30,9 @@ definitions).
 | `relic` | a Shrine's chunked bulk-content site rite frame (`RelicCodec`) | accept |
 | `conduit` | a Shrine's raw duplex site rite frame, on the Pilgrimage path (`ConduitCodec`) | accept |
 | `ferryman` | brokered hole-punch signalling messages (`FerrymanProtocol`) | accept |
+| `courier` | bounded browser offer/answer coordination (`CourierProtocol`) | accept |
+| `courier-links` | purpose-bound broker links and private peer invitations | accept |
+| `courier-peer` | direct-session DTLS binding and message ceiling | accept |
 | `relay-route` | Ferryman relay routes on an Intonation (`RelayRouteCodec`) | accept |
 
 `conjunction` and `consecration` are at **v2**: in each, v1 is *buried* and v2 is a *security* bump, so a v1 peer is

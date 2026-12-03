@@ -65,6 +65,15 @@ public sealed record CupriNodeOptions
     public IWebRtcTransport? WebRtcTransport { get; init; }
 
     /// <summary>
+    /// Optional, separate browser coordination endpoint. It carries L1 Courier metadata and does not change
+    /// Shrine or channel dispatch on WebRtcTransport. The transport must be a different instance and socket.
+    /// Ignored in Tor-only mode. Advertise it explicitly with CupriNode.IntoneCourier.
+    /// </summary>
+    public IWebRtcTransport? CourierWebRtcTransport { get; init; }
+
+    public Courier.CourierBrokerOptions CourierOptions { get; init; } = new();
+
+    /// <summary>
     /// Subnets this node is allowed to connect to and accept from — CIDR (<c>10.0.0.0/8</c>), a dotted netmask
     /// (<c>10.0.0.0/255.0.0.0</c>), or a bare IP. Fences a node to a private CupriNet or LAN-only, etc.
     /// <b>An allow-list match always wins over the deny-list.</b> Empty = allow everything (LAN + WAN).

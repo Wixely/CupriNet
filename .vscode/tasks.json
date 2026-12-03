@@ -2,6 +2,13 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "build-browser-peers",
+      "command": "dotnet",
+      "type": "process",
+      "args": ["build", "${workspaceFolder}/samples/BrowserPeers.Host/BrowserPeers.Host.csproj", "-c", "Debug"],
+      "problemMatcher": "$msCompile"
+    },
+    {
       "label": "build-cuprichatlite",
       "command": "dotnet",
       "type": "process",

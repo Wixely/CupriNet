@@ -40,6 +40,11 @@ Transport (Vessel)   TCP + length-prefixed framing + stream multiplexing · Nois
 
 ## What's in the box
 
+- **Browser-to-browser peers**: the optional Courier endpoint exchanges bounded connection metadata.
+  Browsers then authenticate and send channel messages directly, with no content relay or TURN fallback.
+  See the [browser sample](samples/BrowserPeers.Host/README.md), [design](design/browser-peers.md)
+  and [wire format](spec/12-courier.md). This feature is being developed on `feature/browser-peer-rendezvous`.
+
 - **Mesh-magnet links (Intonations)** — `cuprinet://intone/…`: a signed, expiring bootstrap document
   carrying a node's reachability candidates + a sample of seed peers (and, for a node that accepts browsers,
   its static WebRTC endpoint parameters). Show it as text or a QR code.
