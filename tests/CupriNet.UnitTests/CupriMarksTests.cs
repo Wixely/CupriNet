@@ -14,45 +14,49 @@ public class CupriMarksTests
     }
 
     [Fact]
-    public void Supported_ForConjunction_IsVersionTwo_WithVersionOneBuried()
+    public void Supported_ForConjunction_IsVersionThree_WithTheEarlierOnesBuried()
     {
         var supported = CupriMarks.Supported(CupriMarks.Conjunction);
-        Assert.Equal(2, (int)supported.Min); // v1 is buried, so it is not even advertised
-        Assert.Equal(2, (int)supported.Max);
+        Assert.Equal(3, (int)supported.Min); // v1 and v2 are buried, so they are not even advertised
+        Assert.Equal(3, (int)supported.Max);
     }
 
     [Fact]
-    public void Negotiate_WithMatchingPeer_AcceptsVersionTwo()
+    public void Negotiate_WithMatchingPeer_AcceptsVersionThree()
     {
-        var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(2, 2));
+        var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(3, 3));
         Assert.True(result.Accepted);
-        Assert.Equal(2, (int)result.SelectedOrdinal);
+        Assert.Equal(3, (int)result.SelectedOrdinal);
     }
 
     [Fact]
     public void Negotiate_WithNewerPeer_SelectsHighestBothSpeak()
     {
-        // A future peer advertising [2..5] still pairs with us on the shared version (2) — no flag-day partition.
-        var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(2, 5));
+        // A future peer advertising [3..5] still pairs with us on the shared version (3) — no flag-day partition.
+        var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(3, 5));
         Assert.True(result.Accepted);
-        Assert.Equal(2, (int)result.SelectedOrdinal);
+        Assert.Equal(3, (int)result.SelectedOrdinal);
     }
 
     [Fact]
-    public void Negotiate_WithAPeerOnTheBuriedVersion_RejectsItAsTooOld()
+    public void Negotiate_WithAPeerOnABuriedVersion_RejectsItAsTooOld()
     {
-        // v2 was a security bump and v1 is buried: a v1-only peer is refused with a reason, never paired down.
-        var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(1, 1));
-        Assert.False(result.Accepted);
-        Assert.Equal(RejectReason.PeerTooOld, result.Reason);
-        Assert.Equal(2, (int)CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(1, 2)).SelectedOrdinal);
+        // v3 was a security bump and v1 and v2 are buried: a peer on either is refused with a reason, never paired down.
+        foreach (var buried in new ushort[] { 1, 2 })
+        {
+            var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(buried, buried));
+            Assert.False(result.Accepted);
+            Assert.Equal(RejectReason.PeerTooOld, result.Reason);
+        }
+
+        Assert.Equal(3, (int)CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(1, 3)).SelectedOrdinal);
     }
 
     [Fact]
     public void Negotiate_WithNoSharedVersion_Rejects()
     {
-        // A peer that dropped v2 and only speaks [3..5] shares nothing with us: rejected, not silently paired.
-        var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(3, 5));
+        // A peer that dropped v3 and only speaks [4..6] shares nothing with us: rejected, not silently paired.
+        var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(4, 6));
         Assert.False(result.Accepted);
     }
 

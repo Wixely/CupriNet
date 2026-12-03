@@ -19,7 +19,9 @@ public sealed class NoiseTransport
         HandshakeHash = handshakeHash;
     }
 
-    /// <summary>The peer's static public key, learned during the handshake.</summary>
+    /// <summary>
+    /// The peer's static public key, learned during the handshake. Empty when the handshake has no static keys.
+    /// </summary>
     public byte[] RemoteStaticPublicKey { get; }
 
     /// <summary>The final handshake hash — a unique binding for this session.</summary>
@@ -31,14 +33,13 @@ public sealed class NoiseTransport
 }
 
 /// <summary>
-/// A Noise_XX_25519_ChaChaPoly_SHA256 handshake. XX gives mutual authentication (both static keys are
+/// A Noise_XX_25519 handshake, over ChaChaPoly_SHA256 unless another cipher set is named. XX gives mutual authentication (both static keys are
 /// exchanged and encrypted), identity hiding for the initiator, and forward secrecy. Drive it by
 /// alternating <see cref="WriteMessage"/> / <see cref="ReadMessage"/>; when complete, call
 /// <see cref="Split"/> for the transport ciphers.
 /// </summary>
 public sealed class NoiseHandshakeState
 {
-    private const string ProtocolName = "Noise_XX_25519_ChaChaPoly_SHA256";
     private const int DhLen = 32;
 
     private enum Token
@@ -59,7 +60,6 @@ public sealed class NoiseHandshakeState
         [Token.S, Token.SE],
     ];
 
-    private readonly ICryptoSuite _suite;
     private readonly IKeyAgreement _dh;
     private readonly NoiseSymmetricState _symmetric;
     private readonly bool _initiator;
@@ -76,17 +76,20 @@ public sealed class NoiseHandshakeState
     /// Source of ephemeral key pairs. Leave null in production (uses the suite's secure generator);
     /// tests inject a fixed pair to reproduce known-answer vectors.
     /// </param>
+    /// <param name="ciphers">The cipher and hash. They are part of the protocol name, so both sides must agree.</param>
     public NoiseHandshakeState(
         ICryptoSuite suite, bool initiator, (byte[] Private, byte[] Public) staticKey,
         ReadOnlyMemory<byte> prologue = default,
-        Func<(byte[] Private, byte[] Public)>? ephemeralFactory = null)
+        Func<(byte[] Private, byte[] Public)>? ephemeralFactory = null,
+        NoiseCiphers ciphers = NoiseCiphers.ChaChaPolySha256)
     {
-        _suite = suite ?? throw new ArgumentNullException(nameof(suite));
+        ArgumentNullException.ThrowIfNull(suite);
         _dh = suite.Agreement;
         _initiator = initiator;
         _staticKey = staticKey;
         _generateEphemeral = ephemeralFactory ?? _dh.Generate;
-        _symmetric = new NoiseSymmetricState(suite, ProtocolName);
+        var algorithms = NoiseAlgorithms.For(suite, ciphers);
+        _symmetric = new NoiseSymmetricState(algorithms, $"Noise_XX_25519_{algorithms.Name}");
         _symmetric.MixHash(prologue.Span); // empty by default
     }
 

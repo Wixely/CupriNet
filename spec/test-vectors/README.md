@@ -1,13 +1,14 @@
 # Test vectors
 
-> **Status: not started.**
+> **Status: started.** `04-conjunction.json` holds the transport handshake (04 §4.2). Nothing else yet.
 
 Every structure in a section must have vectors here before that section can move from Draft to Candidate.
 
 ## Plan
 
 Vectors are **generated from the reference implementation**, not written by hand. That way the spec and the code
-can't quietly drift apart: a test regenerates them and fails if the committed files change.
+can't quietly drift apart: a test regenerates them and fails if the committed files change. To write a file after
+a deliberate change, run the tests once with `CUPRINET_WRITE_VECTORS=1`.
 
 - One JSON file per spec document (`01-encoding.json`, `04-conjunction.json`, …).
 - Every vector carries fixed inputs (keys, nonces, timestamps, randomness seeded deterministically) and the exact

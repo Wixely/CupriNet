@@ -12,8 +12,8 @@ The two-layer stack is real, wired end-to-end, and covered by the test suite (**
 
 - **Transport (Vessel).** Managed TCP with length-prefixed framing and logical stream multiplexing; a
   reliable-UDP transport for NAT paths. No native deps, no OS TLS, no QUIC.
-- **Handshake (Conjunction).** Noise_XX first contact + Ed25519 identity binding over the Noise handshake
-  hash; a stateless pre-handshake cookie (Toll); bounded, off-loop handshakes (slow-loris resistant).
+- **Handshake (Conjunction).** An ephemeral ML-KEM-1024 exchange (AES-256-GCM, SHA-512) + Ed25519 identity
+  binding over the handshake hash; a stateless pre-handshake cookie (Toll); bounded, off-loop handshakes (slow-loris resistant).
 - **Overlay (L1, Concordance).** Bucketed peer table, sampled gossip, iterative discovery/referrals,
   PoW-priced channel advertisements (Tribute), local reputation, subnet allow/deny policy.
 - **Channels (L2, Arcanum).** `Name#Salt` Watchword → Argon2id → HKDF subkeys; the Consecration key-
@@ -55,7 +55,7 @@ The two-layer stack is real, wired end-to-end, and covered by the test suite (**
 - **Monikers.** Optional self-asserted node label (a human-readable name a node claims for itself, carried
   **unverified** in its signed link + peer record with length/content Wards); trust always rests on the fingerprint,
   never the name — validating a Moniker is the consuming client's job (fingerprint pinning, allow-list, side channel).
-- **Crypto (Alembic).** Swappable seam over BouncyCastle (Ed25519 / X25519 / ChaCha20-Poly1305 / Argon2id
+- **Crypto (Alembic).** Swappable seam over BouncyCastle (Ed25519 / ML-KEM-1024 / AES-256-GCM / ChaCha20-Poly1305 / Argon2id
   / HKDF / SHA-2); a gated insecure dev suite (Simulacrum) for parity testing.
 - **Privacy / cover.** Private-address stripping from links & gossip, overlay gossip fuzzing, hot fuzz,
   decoy channel sessions (effigies), fake groups (pageants).
@@ -107,12 +107,12 @@ The two-layer stack is real, wired end-to-end, and covered by the test suite (**
   Pilgrimage wire only), the identity binding's **trailing target field** and its **refusal marker**, and the
   Oracle / Auspice / Relic codecs. Every one of them decodes attacker-supplied bytes before anything is
   authenticated at the rite, which is where the last review found almost every real weakness.
-- **Noise NK — a Pilgrim that sends no static key at all.** Today a visit mints a *throwaway* static and runs
-  Noise XX, so nothing durable is revealed, but a static is still sent. NK removes it entirely, which is the
-  cleaner statement of "the Shrine learns nothing about who visited". The handshake state machine is already
-  token-driven (`MessagePatterns` is data, and `MixDh` is role-aware), so the pattern itself is a small addition;
-  the work is the pre-message hash, letting `Split()` complete with no remote static, and negotiating XX↔NK.
-  **No longer a prerequisite for anything** — multi-Shrine was expected to need it and did not.
+- **A Pilgrim that presents no key at all.** The transport handshake has no static keys, but a visit still mints
+  a *throwaway* Seal and signs a binding with it. Nothing durable is revealed, but a key is still sent. A binding
+  that only the Shrine signs would remove it, which is the cleaner statement of "the Shrine learns nothing about
+  who visited". **Not a prerequisite for anything.**
+- **Post-quantum Seal and symmetric layer.** The handshake is ML-KEM-1024 already. Next: ML-DSA-87 for the Seal,
+  and AES-256-GCM / SHA-384 above the transport. See [design/post-quantum.md](design/post-quantum.md).
 - **IPv6 direct** paths and pluggable rendezvous.
 - **A mobile sample** exercising suspend/reconnect against the retry layer.
 

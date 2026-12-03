@@ -19,26 +19,26 @@ public sealed class NoiseConjunctionException(string message) : Exception(messag
 public sealed record NoiseConjunctionResult(NoiseVessel Vessel, Sigil PeerSigil, byte[] PeerSealPublicKey, ushort ConjunctionVersion);
 
 /// <summary>
-/// Establishes a forward-secure, mutually-authenticated transport with a peer. A Noise_XX handshake
-/// negotiates an encrypted session over a fresh per-connection Noise static key; then each side proves
-/// its long-term identity by signing the Noise handshake hash with its Ed25519 Seal. Because the hash
-/// binds both Noise static keys and the whole transcript, that signature ties the node's Sigil to this
+/// Establishes a forward-secure, mutually-authenticated transport with a peer. An ephemeral ML-KEM-1024
+/// exchange (<see cref="NoiseKemHandshakeState"/>) negotiates an encrypted session; then each side proves
+/// its long-term identity by signing the handshake hash with its Ed25519 Seal. Because the hash covers the
+/// encapsulation key, the ciphertext and the whole transcript, that signature ties the node's Sigil to this
 /// specific session — a relay/MITM cannot transplant it. The returned <see cref="NoiseVessel"/> encrypts
 /// all subsequent frames, so every layer above (Consecration, the rites) rides an encrypted transport.
 /// </summary>
 public static class NoiseConjunction
 {
     private const ushort HandshakeStream = 0;
-    private const byte BindingVersion = 2;
+    private const byte BindingVersion = 3;
 
-    /// <summary>The binding format of the buried Conjunction v1, recognised only to say so plainly.</summary>
-    private const byte RetiredBindingVersion = 1;
+    /// <summary>The binding formats of the buried Conjunction v1 and v2, recognised only to say so plainly.</summary>
+    private const byte OldestRetiredBindingVersion = 1;
 
     /// <summary>
     /// What the identity binding signs begins with this. The Seal signs other things too — links, overlay
     /// records, channel advertisements — and a label keeps a signature made here from ever being one of those.
     /// </summary>
-    private static ReadOnlySpan<byte> BindingLabel => "cuprinet/conjunction/binding/v2"u8;
+    private static ReadOnlySpan<byte> BindingLabel => "cuprinet/conjunction/binding/v3"u8;
 
     /// <summary>
     /// Marks a responder message that is a refusal rather than a binding. Distinct from every valid
@@ -108,23 +108,20 @@ public static class NoiseConjunction
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentNullException.ThrowIfNull(suite);
         if (!suite.IsSecure)
-            throw new NoiseConjunctionException("Noise transport requires a secure crypto suite (real Diffie–Hellman).");
+            throw new NoiseConjunctionException("Noise transport requires a secure crypto suite (real key encapsulation).");
 
-        var noiseStatic = suite.Agreement.Generate();
-        var handshake = new NoiseHandshakeState(suite, initiator, (noiseStatic.PrivateKey, noiseStatic.PublicKey));
+        var handshake = new NoiseKemHandshakeState(suite, initiator);
 
-        // Noise_XX: -> e ; <- e, ee, s, es ; -> s, se
+        // -> e ; <- ekem
         if (initiator)
         {
             await SendAsync(vessel, handshake.WriteMessage(), cancellationToken).ConfigureAwait(false);
-            handshake.ReadMessage(await ReceiveAsync(vessel, cancellationToken).ConfigureAwait(false));
-            await SendAsync(vessel, handshake.WriteMessage(), cancellationToken).ConfigureAwait(false);
+            ReadHandshakeMessage(handshake, await ReceiveAsync(vessel, cancellationToken).ConfigureAwait(false));
         }
         else
         {
-            handshake.ReadMessage(await ReceiveAsync(vessel, cancellationToken).ConfigureAwait(false));
+            ReadHandshakeMessage(handshake, await ReceiveAsync(vessel, cancellationToken).ConfigureAwait(false));
             await SendAsync(vessel, handshake.WriteMessage(), cancellationToken).ConfigureAwait(false);
-            handshake.ReadMessage(await ReceiveAsync(vessel, cancellationToken).ConfigureAwait(false));
         }
 
         var transport = handshake.Split();
@@ -228,9 +225,9 @@ public static class NoiseConjunction
             throw new NoiseConjunctionException(
                 $"The host refused the visit: {r.ReadString()}. It answered on this endpoint but serves no Shrine at " +
                 "the address that was pinned.");
-        if (version == RetiredBindingVersion)
+        if (version is >= OldestRetiredBindingVersion and < BindingVersion)
             throw new NoiseConjunctionException(
-                "The peer speaks a retired version of the Conjunction (identity-binding format 1). It must be " +
+                $"The peer speaks a retired version of the Conjunction (identity-binding format {version}). It must be " +
                 "upgraded before it can pair with this node.");
         if (version != BindingVersion)
             throw new NoiseConjunctionException("Unsupported identity-binding version.");
@@ -241,6 +238,28 @@ public static class NoiseConjunction
         var signature = r.ReadBytes().ToArray();
         var targetTag = r.Remaining > 0 ? r.ReadBytes().ToArray() : [];
         return (network, sealPublicKey, min, max, signature, targetTag);
+    }
+
+    /// <summary>
+    /// Reads one handshake message. Its payload is reserved and must be empty: a peer that put something there is
+    /// not speaking this version, and accepting it would let unauthenticated bytes into the transcript unseen.
+    /// </summary>
+    private static void ReadHandshakeMessage(NoiseKemHandshakeState handshake, byte[] message)
+    {
+        byte[] payload;
+        try
+        {
+            payload = handshake.ReadMessage(message);
+        }
+        catch (NoiseException e)
+        {
+            throw new NoiseConjunctionException(
+                $"The transport handshake failed: {e.Message} A peer speaking a retired version of the Conjunction " +
+                "produces exactly this.");
+        }
+
+        if (payload.Length != 0)
+            throw new NoiseConjunctionException("The peer sent a handshake payload; none is defined.");
     }
 
     private static byte[] BuildRefusal(string reason)

@@ -8,7 +8,7 @@ then open **direct, authenticated, end-to-end encrypted** channels to actually c
 security is [Noise](https://noiseprotocol.org/) over TCP; cryptography is managed
 ([BouncyCastle](https://www.bouncycastle.org/) primitives behind a swappable seam).
 
-> Status: pre-1.0, evolving. The cryptographic core (Noise_XX identity binding, channel Consecration,
+> Status: pre-1.0, evolving. The cryptographic core (ML-KEM handshake with identity binding, channel Consecration,
 > signed documents) is real and reviewed; **453 unit tests** pass. Not yet audited for production use.
 > See the [roadmap](ROADMAP.md) for what's done, next, and deliberately out of scope.
 
@@ -23,7 +23,7 @@ Channel (L2, Arcanum)   authenticated · DIRECT-ONLY  — channel content is nev
 Overlay (L1, Concordance)   pseudonymous · ROUTABLE  — only L1 metadata is relayed
   bucketed peer table · sampled gossip · iterative discovery · channel advertisements (PoW-priced)
 ──────────────────────────────────────────────────────────────────────────────────────────
-Transport (Vessel)   TCP + length-prefixed framing + stream multiplexing · Noise XX · UDP for NAT
+Transport (Vessel)   TCP + length-prefixed framing + stream multiplexing · ML-KEM handshake · UDP for NAT
 ```
 
 > **Which transport, and what will it carry?** Vessels come in two families — byte-stream (TCP, reliable UDP, Tor;
@@ -78,7 +78,7 @@ Transport (Vessel)   TCP + length-prefixed framing + stream multiplexing · Nois
 | `src/CupriNet.Abstractions` | IDs, options, records (Sigil, Seal, Beacon, Intonation…) |
 | `src/CupriNet.Alembic*` | crypto seam + BouncyCastle suite (+ a gated insecure dev suite) |
 | `src/CupriNet.Codex` | canonical serialization, framing, versioning |
-| `src/CupriNet.Vessel` · `CupriNet.Noise` | TCP/UDP transport, mux; Noise XX handshake |
+| `src/CupriNet.Vessel` · `CupriNet.Noise` | TCP/UDP transport, mux; the transport handshake |
 | `src/CupriNet.Concordance` | peer table, gossip, discovery routing |
 | `src/CupriNet.Arcanum` | channel codes, key derivation, adverts, ownership |
 | `src/CupriNet.Rites` | message / data / file / site (Oracle, Auspice, Relic, Conduit) protocols + retry |

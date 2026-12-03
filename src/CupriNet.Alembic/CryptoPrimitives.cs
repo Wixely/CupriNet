@@ -67,3 +67,40 @@ public interface IKeyAgreement
     /// <summary>Computes the shared secret between our private key and a peer's public key.</summary>
     byte[] Agree(ReadOnlySpan<byte> privateKey, ReadOnlySpan<byte> peerPublicKey);
 }
+
+/// <summary>
+/// A key-encapsulation mechanism (ML-KEM-1024, FIPS 203), used by the transport handshake. One side generates a
+/// key pair and sends the encapsulation key; the other encapsulates to it and sends back the ciphertext; both then
+/// hold the same shared secret. Insecure development suites do not support this; calls then throw
+/// <see cref="NotSupportedException"/>.
+/// </summary>
+public interface IKem
+{
+    /// <summary>Encapsulation (public) key length in bytes (1568 for ML-KEM-1024).</summary>
+    int EncapsulationKeySize { get; }
+
+    /// <summary>Ciphertext length in bytes (1568 for ML-KEM-1024).</summary>
+    int CiphertextSize { get; }
+
+    /// <summary>Shared-secret length in bytes (32).</summary>
+    int SharedSecretSize { get; }
+
+    /// <summary>Generates a fresh key pair. The decapsulation key is the private half.</summary>
+    (byte[] DecapsulationKey, byte[] EncapsulationKey) Generate();
+
+    /// <summary>Derives the encapsulation key for a decapsulation key.</summary>
+    byte[] DeriveEncapsulationKey(ReadOnlySpan<byte> decapsulationKey);
+
+    /// <summary>
+    /// Encapsulates a fresh shared secret to a peer's encapsulation key. Throws <see cref="ArgumentException"/>
+    /// when the key is the wrong length or is not a valid encoding.
+    /// </summary>
+    (byte[] Ciphertext, byte[] SharedSecret) Encapsulate(ReadOnlySpan<byte> encapsulationKey);
+
+    /// <summary>
+    /// Recovers the shared secret from a ciphertext. A ciphertext of the right length never fails: one that was
+    /// tampered with yields an unrelated secret, so the mismatch shows up as a failed AEAD, not here. Throws
+    /// <see cref="ArgumentException"/> when the ciphertext is the wrong length.
+    /// </summary>
+    byte[] Decapsulate(ReadOnlySpan<byte> decapsulationKey, ReadOnlySpan<byte> ciphertext);
+}

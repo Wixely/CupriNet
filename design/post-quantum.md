@@ -4,7 +4,7 @@
 public-key algorithm for confidentiality or authenticity. It lists every public-key use, says what the move breaks,
 and stages it in two hard cuts. The handshake goes first.**
 
-> Status: proposal; nothing is implemented. The current primitives are in
+> Status: Phase 1 is implemented (Conjunction v3). Phase 2 is a proposal. The current primitives are in
 > [spec/02-cryptography.md](../spec/02-cryptography.md), the handshake in
 > [spec/04-conjunction.md](../spec/04-conjunction.md), and versioning in [spec/05-versioning.md](../spec/05-versioning.md).
 
@@ -85,7 +85,7 @@ The browser's weak points are elsewhere:
 - **Hard cut per phase.** Each phase Buries the previous ordinal. A node that also accepted the classical version
   would hand an attacker a downgrade.
 
-## Phase 1 — post-quantum handshake (Conjunction v3)
+## Phase 1 — post-quantum handshake (Conjunction v3) — implemented
 
 This removes the confidentiality exposure. The change stays inside Alembic, `CupriNet.Noise` and
 `CupriNet.Conjunction`. No document, identity or link changes. The identity binding stays Ed25519 until Phase 2.
@@ -105,7 +105,7 @@ CupriNet_KEMNN_MLKEM1024_AESGCM_SHA512
 
 - This is Noise's symmetric state (`MixHash`, `MixKey`, `EncryptAndHash`, `Split`, revision 34) driven by a KEM
   token, the PQNoise construction. It is not a registered Noise name, so the spec defines the name above.
-  `h₀ = SHA-512(name)`.
+  The name is 38 bytes, shorter than the hash, so `h₀` is the name zero-padded to 64 bytes.
 - AESGCM follows Noise §12.3: the nonce is 32 zero bits followed by a 64-bit **big-endian** counter. (ChaChaPoly's
   counter was little-endian.)
 - `h` becomes **64 bytes**. The identity binding signs it unchanged in form, and its label moves to

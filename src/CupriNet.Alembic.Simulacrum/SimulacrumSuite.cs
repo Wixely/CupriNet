@@ -22,6 +22,7 @@ public sealed class SimulacrumSuite : ICryptoSuite
 
     private readonly BclHashProvider _hash = new();
     private readonly BclHkdf _kdf = new();
+    private readonly BclHkdf _kdf512 = new(HashAlgorithmName.SHA512);
 
     public SimulacrumSuite(InsecureConsent consent)
     {
@@ -34,15 +35,21 @@ public sealed class SimulacrumSuite : ICryptoSuite
 
     public IAead Aead { get; } = new PassthroughAead();
 
+    public IAead AesGcm { get; } = new PassthroughAead();
+
     public IHashProvider Hash => _hash;
 
     public IKdf Kdf => _kdf;
+
+    public IKdf Kdf512 => _kdf512;
 
     public IPasswordHardener Passwords { get; } = new WeakHardener();
 
     public IVerifier Verifier { get; } = new CredulousVerifier();
 
     public IKeyAgreement Agreement { get; } = new UnsupportedAgreement();
+
+    public IKem Kem { get; } = new UnsupportedKem();
 
     public ISigner CreateSigner(ReadOnlySpan<byte> privateSeal)
     {
@@ -106,6 +113,23 @@ public sealed class SimulacrumSuite : ICryptoSuite
         public byte[] DerivePublicKey(ReadOnlySpan<byte> privateKey) => throw new NotSupportedException(Message);
 
         public byte[] Agree(ReadOnlySpan<byte> privateKey, ReadOnlySpan<byte> peerPublicKey) => throw new NotSupportedException(Message);
+    }
+
+    private sealed class UnsupportedKem : IKem
+    {
+        private const string Message = "The Simulacrum does not provide key encapsulation; the transport handshake requires the secure suite.";
+
+        public int EncapsulationKeySize => 1568;
+        public int CiphertextSize => 1568;
+        public int SharedSecretSize => 32;
+
+        public (byte[] DecapsulationKey, byte[] EncapsulationKey) Generate() => throw new NotSupportedException(Message);
+
+        public byte[] DeriveEncapsulationKey(ReadOnlySpan<byte> decapsulationKey) => throw new NotSupportedException(Message);
+
+        public (byte[] Ciphertext, byte[] SharedSecret) Encapsulate(ReadOnlySpan<byte> encapsulationKey) => throw new NotSupportedException(Message);
+
+        public byte[] Decapsulate(ReadOnlySpan<byte> decapsulationKey, ReadOnlySpan<byte> ciphertext) => throw new NotSupportedException(Message);
     }
 
     private sealed class WeakHardener : IPasswordHardener

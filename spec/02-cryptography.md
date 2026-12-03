@@ -10,14 +10,20 @@ only through a new CupriMark version of the component that uses them ([05](05-ve
 | Role | Algorithm | Sizes | Reference |
 |---|---|---|---|
 | Signature ("Seal") | Ed25519, pure (RFC 8032, no context, no prehash) | seed 32 · public key 32 · signature 64 | `src/CupriNet.Alembic.BouncyCastle/BouncyCastleSuite.cs:39-86` |
-| Key agreement | X25519 (RFC 7748) | private 32 · public 32 · shared 32 | `BouncyCastleSuite.cs:148-169` |
-| AEAD | ChaCha20-Poly1305 (RFC 8439) | key 32 · nonce 12 · tag 16; output = ciphertext ‖ tag | `BouncyCastleSuite.cs:88-146` |
-| Hash | SHA-256 (and SHA-512 where stated) | 32 / 64 | `src/CupriNet.Alembic/BclPrimitives.cs:9-14` |
+| Key encapsulation (Conjunction) | ML-KEM-1024 (FIPS 203) | encapsulation key 1568 · ciphertext 1568 · shared secret 32 | `BouncyCastleSuite.cs` (`MLKem1024`) |
+| AEAD (Conjunction and its transport) | AES-256-GCM (SP 800-38D) | key 32 · nonce 12 · tag 16; output = ciphertext ‖ tag | `BouncyCastleSuite.cs` (`Aes256GcmAead`) |
+| AEAD (everything else) | ChaCha20-Poly1305 (RFC 8439) | key 32 · nonce 12 · tag 16; output = ciphertext ‖ tag | `BouncyCastleSuite.cs` (`ChaCha20Poly1305Aead`) |
+| Hash | SHA-256; SHA-512 in the Conjunction handshake | 32 / 64 | `src/CupriNet.Alembic/BclPrimitives.cs` |
 | MAC | HMAC-SHA256 | 32 | `src/CupriNet.Conjunction/Toll.cs:99` |
-| KDF | HKDF-SHA256 (RFC 5869). An empty salt means 32 zero bytes. `1 ≤ L ≤ 8160` | — | `BclPrimitives.cs:23-57` |
+| KDF | HKDF-SHA256 (RFC 5869); HKDF-SHA512 in the Conjunction handshake. An empty salt means HashLen zero bytes. `1 ≤ L ≤ 255 × HashLen` | — | `BclPrimitives.cs` |
 | Password hardening | Argon2id, version `0x13`, m = 65,536 KiB, t = 3, p = 1 | output length set by the caller | `BouncyCastleSuite.cs:171-197` |
 
-In this specification, `HKDF(ikm, salt, info, L)` means HKDF-Extract-then-Expand with those arguments.
+In this specification, `HKDF(ikm, salt, info, L)` means HKDF-Extract-then-Expand with those arguments, over SHA-256
+unless stated.
+
+The Conjunction handshake ([04 §4.2](04-conjunction.md)) and the transport it sets up use ML-KEM-1024, AES-256-GCM
+and SHA-512. Signatures and every layer above the transport still use the other rows. The plan for moving those is
+in [design/post-quantum.md](../design/post-quantum.md).
 
 ## 2.2 Verification rules
 
@@ -25,14 +31,18 @@ In this specification, `HKDF(ikm, salt, info, L)` means HKDF-Extract-then-Expand
   64 bytes.
 - An implementation MUST NOT accept an AEAD ciphertext whose tag fails to verify, and MUST NOT release any
   plaintext from it.
+- AES-GCM is used only with a 256-bit key, a 96-bit nonce and a 128-bit tag.
+- An ML-KEM encapsulator MUST reject an encapsulation key that is not exactly 1568 bytes or that fails the
+  FIPS 203 §7.2 modulus check. A decapsulator MUST reject a ciphertext that is not exactly 1568 bytes. It MUST NOT
+  signal any other failure: a ciphertext that was altered yields an unrelated secret (implicit rejection).
 
 > **Open (OI-02.1):** Ed25519 verification strictness is currently whatever BouncyCastle 2.6.2 does: cofactored or
 > cofactorless checks, rejection of non-canonical `S`/`R`/`A`, and handling of small-order keys. Independent
 > implementations will disagree on edge cases unless the spec pins a rule set. Proposal: RFC 8032 §5.1.7 with
 > canonical `S` required and small-order `A` rejected.
 >
-> **Open (OI-02.2):** an all-zero X25519 output is not explicitly rejected by CupriNet code. Noise does not require
-> the check. Decide whether to require it.
+> **Resolved (OI-02.2):** an all-zero X25519 output was not explicitly rejected. The protocol no longer uses X25519
+> (Conjunction v3).
 
 ## 2.3 Identities derived from keys
 
@@ -49,7 +59,7 @@ Every signature and KDF use is listed here. All strings are UTF-8 with no termin
 
 | Use | Construction | Defined in |
 |---|---|---|
-| Identity binding signature | Ed25519 over `"cuprinet/conjunction/binding/v2" ‖ h ‖ u16(min) ‖ u16(max)`, label raw | [04 §4.3.2](04-conjunction.md) |
+| Identity binding signature | Ed25519 over `"cuprinet/conjunction/binding/v3" ‖ h ‖ u16(min) ‖ u16(max)`, label raw | [04 §4.3.2](04-conjunction.md) |
 | Shrine target tag | HKDF info `"cuprinet:shrine-target:v1"` | [10 §10.2.3](10-shrines.md) |
 | Rite author signature | Ed25519 over `SHA-256("cuprinet/rite/" ‖ domain ‖ 0x00 ‖ content)`; domain ∈ {`reliquary`, `conduit`} | [09](09-rites.md) |
 | CupriMark negotiation binding | `"cuprimark/negotiation/v1"` | [05](05-versioning.md) |

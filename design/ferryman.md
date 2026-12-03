@@ -55,7 +55,7 @@ decision (below) is framed as *metadata exposure*, not content security.
    B, having observed both public addresses, also supplies each side's reflexive candidate.
 6. **Coordinated hole punch.** B signals both "punch now" (timing sync); D and E simultaneously send UDP to each
    other's candidate addresses → NAT holes open → a direct path forms.
-7. **Direct, encrypted session.** Over that path D and E run the ordinary **Conjunction** handshake (Noise XX +
+7. **Direct, encrypted session.** Over that path D and E run the ordinary **Conjunction** handshake (key exchange +
    identity binding), E pinned to D's Sigil. **B drops out.** L2 content now flows **directly**, end‑to‑end
    encrypted.
 8. **Failure → fallback.** If the punch can't succeed, surface "couldn't establish a direct connection — try

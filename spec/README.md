@@ -24,7 +24,7 @@ section where it helps; this set states only *what* goes on the wire and what a 
 | 1 | [01-encoding.md](01-encoding.md) | Codex: integers, lengths, strings, byte arrays, frame codec | Draft |
 | 2 | [02-cryptography.md](02-cryptography.md) | Alembic: primitives, sizes, domain separation | Draft |
 | 3 | [03-transport.md](03-transport.md) | Vessel: TCP framing, stream multiplexing, reliable UDP, DataChannel | Draft |
-| 4 | [04-conjunction.md](04-conjunction.md) | Toll cookie, Noise_XX, identity binding, first contact | Draft |
+| 4 | [04-conjunction.md](04-conjunction.md) | Toll cookie, ML-KEM handshake, identity binding, first contact | Draft |
 | 5 | [05-versioning.md](05-versioning.md) | CupriMark version negotiation and lifecycle | Draft |
 | 6 | [06-identity-and-documents.md](06-identity-and-documents.md) | Sigil, signed documents, Intonation links | Draft |
 | 7 | [07-overlay.md](07-overlay.md) | Concordance (L1): peer table, gossip, discovery, advertisements, Tribute | Draft |
@@ -33,7 +33,7 @@ section where it helps; this set states only *what* goes on the wire and what a 
 | 10 | [10-shrines.md](10-shrines.md) | Signet, Pilgrimage, Oracle, Auspice, Relic | Draft |
 | 11 | [11-traversal.md](11-traversal.md) | LAN discovery, NAT-PMP, hole punching, Ferryman, Tor, WebRTC | Draft |
 | — | [open-issues.md](open-issues.md) | Every ambiguity, code/doc mismatch and undecided point found so far | Living |
-| — | [test-vectors/](test-vectors/README.md) | Byte-exact vectors generated from the reference implementation | Not started |
+| — | [test-vectors/](test-vectors/README.md) | Byte-exact vectors generated from the reference implementation | Started (04) |
 
 ### Section status markers
 
@@ -74,7 +74,7 @@ The reference implementation uses a ceremonial vocabulary. This specification us
 | **Codex** | the binary encoding primitives used by every structure |
 | **Alembic** | the cryptographic primitive suite (an abstraction seam over concrete algorithms) |
 | **Toll** | stateless pre-handshake anti-DoS cookie |
-| **Conjunction** | first-contact handshake: Noise_XX plus Ed25519 identity binding |
+| **Conjunction** | first-contact handshake: an ML-KEM-1024 exchange plus Ed25519 identity binding |
 | **CupriMark** | per-component version negotiation and retirement |
 | **Sigil** | a node's long-term pseudonymous identity key on the overlay |
 | **Intonation** | a signed, expiring bootstrap document (`cuprinet://intone/…` link / QR code) |
@@ -107,7 +107,7 @@ The reference implementation uses a ceremonial vocabulary. This specification us
  ─────────────────────────────────────────────────────────────┴────────────────────────────────────
  Overlay (L1)    Concordance: peer exchange, discovery, advertisements      (metadata only)
  ──────────────────────────────────────────────────────────────────────────────────────────────────
- Handshake       Toll → Noise_XX → identity binding (Conjunction)            versioned by CupriMark
+ Handshake       Toll → ML-KEM → identity binding (Conjunction)              versioned by CupriMark
  ──────────────────────────────────────────────────────────────────────────────────────────────────
  Transport       Vessel: frames · streams · {TCP | reliable UDP | Tor | WebRTC DataChannel}
 ```

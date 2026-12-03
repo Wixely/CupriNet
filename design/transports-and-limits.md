@@ -359,7 +359,7 @@ The ceremonial vocabulary maps one-to-one onto ordinary components. The transpor
 | **Arcanum** | an L2 channel between members — direct-only, never relayed |
 | **Shrine** | a site hosted over L2 at a `cupri1…` **Signet** address |
 | **Pilgrimage** | the connect handshake to a Shrine; a **Pilgrim** is the ephemeral visitor |
-| **Conjunction** | the Noise_XX first-contact handshake |
+| **Conjunction** | the first-contact handshake (an ML-KEM-1024 exchange plus identity binding) |
 | **Consecration** | the channel key-confirmation handshake |
 | **Toll** | the stateless pre-handshake anti-DoS cookie |
 | **Veil** | the inner per-rite seal (used on a channel; *not* on a Pilgrimage — see below) |

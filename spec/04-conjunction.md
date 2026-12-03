@@ -11,9 +11,8 @@ stream 0:
       │                                             │
       │◀──────────── Toll challenge ─────────────── │   §4.1  cleartext, if the Toll is enabled
       │ ───────────── Toll echo ──────────────────▶ │
-      │ ───────────── Noise msg 1  (32 B) ────────▶ │   §4.2  cleartext Noise handshake
-      │◀──────────── Noise msg 2  (96 B) ────────── │
-      │ ───────────── Noise msg 3  (64 B) ────────▶ │
+      │ ───────────── msg 1  (1568 B) ────────────▶ │   §4.2  cleartext key-encapsulation handshake
+      │◀──────────── msg 2  (1584 B) ────────────── │
       │                 ── Split ──                 │         all later frames encrypted (03 §3.5)
       │ ───────────── identity binding ───────────▶ │   §4.3
       │◀──────────── identity binding | refusal ─── │
@@ -83,43 +82,69 @@ R MUST close the connection unless all of the following hold:
 > unauthenticated. The cookie is variable-length on the wire although only 16 bytes is valid. On non-IP transports
 > the cookie binds nothing.
 
-## 4.2 Noise handshake
+## 4.2 Transport handshake
+
+One ephemeral ML-KEM-1024 exchange, driving the symmetric state of the Noise Protocol Framework (revision 34, §5).
+It has no static keys and authenticates nobody: it gives the two ends a forward-secret encrypted channel and a
+handshake hash. **Identity comes only from §4.3.**
 
 | Parameter | Value |
 |---|---|
-| Protocol name | `Noise_XX_25519_ChaChaPoly_SHA256` (exactly 32 bytes, so `h₀` = the name, unhashed) |
-| Pattern | `-> e` · `<- e, ee, s, es` · `-> s, se` |
+| Protocol name | `CupriNet_KEMNN_MLKEM1024_AESGCM_SHA512` (38 bytes) |
+| Pattern | `-> e` · `<- ekem` |
+| KEM | ML-KEM-1024 (02 §2.1) |
+| Cipher | AES-256-GCM. Nonce = 32 zero bits ‖ the 64-bit counter, **big-endian** (Noise §12.3) |
+| Hash | SHA-512, so `HASHLEN` = 64. HKDF is HKDF-SHA512. A cipher key is the first 32 bytes of its 64-byte HKDF output (Noise §5.2) |
 | Prologue | empty |
-| Static key `s` | a **fresh X25519 key pair per connection**. It is *not* an identity |
-| Handshake payloads | empty, in all three messages |
+| Handshake payloads | empty, in both messages |
 
-| Message | Direction | Bytes |
-|---|---|---|
-| 1 | I → R | `e` (32) |
-| 2 | R → I | `e` (32) ‖ enc(`s`) (48) ‖ enc(empty) (16) = 96 |
-| 3 | I → R | enc(`s`) (48) ‖ enc(empty) (16) = 64 |
+The name is not a registered Noise protocol name: Noise defines no KEM patterns. The tokens are processed as
+follows, with `MixHash`, `MixKey`, `EncryptAndHash` and `Split` exactly as Noise defines them.
 
-Each message is the whole payload of one stream-0 frame. After message 3, both sides call Split:
+Initialisation follows Noise §5.2: the name is 38 bytes, which is at most `HASHLEN`, so `h` is the name padded with
+zero bytes to 64 bytes, and `ck = h`. Then `MixHash(prologue)` with the empty prologue.
+
+| Message | Direction | Processing | Bytes |
+|---|---|---|---|
+| 1 | I → R | I generates an ML-KEM-1024 key pair `(dk, ek)`. Sends `ek`. `MixHash(ek)`. Then `EncryptAndHash(empty)`, which adds nothing, as no key is set | 1568 |
+| 2 | R → I | R computes `(ct, ss) = Encapsulate(ek)`. Sends `ct`. `MixHash(ct)`, `MixKey(ss)`. Then `EncryptAndHash(empty)`, a 16-byte tag | 1568 + 16 = 1584 |
+
+On reading message 2, I computes `ss = Decapsulate(dk, ct)`, performs the same `MixHash(ct)` and `MixKey(ss)`, and
+verifies the tag. I MUST discard `dk` once it has done so.
+
+Each message is the whole payload of one stream-0 frame. After message 2, both sides call Split:
 
 - I sends with `k1` and receives with `k2`; R does the reverse;
-- `handshake_hash` (`h`, 32 bytes) is kept for §4.3.
+- `handshake_hash` (`h`, 64 bytes) is kept for §4.3.
 
-Noise processing follows the Noise Protocol Framework revision 34 exactly. A known-answer test against the
-cacophony/snow vectors is in `tests/CupriNet.UnitTests/NoiseKnownAnswerTests.cs`.
+A receiver MUST close the connection when:
 
-*Reference:* `src/CupriNet.Noise/NoiseHandshakeState.cs:41-176`, `src/CupriNet.Conjunction/NoiseConjunction.cs:101-119`.
+- message 1 is shorter than 1568 bytes, or message 2 is shorter than 1584 bytes;
+- `ek` fails the ML-KEM input check (02 §2.2);
+- the tag of message 2 does not verify;
+- either message carries a payload, that is, any bytes beyond those in the table.
 
-Because the static keys are thrown away after each connection, Noise authenticates nothing durable. **Identity comes
-only from §4.3.**
+A known-answer vector is in [`test-vectors/04-conjunction.json`](test-vectors/04-conjunction.json). The symmetric
+state is also tested against the cacophony vector for `Noise_XX_25519_AESGCM_SHA512`, which exercises the same
+hash, key truncation, nonce layout and split (`tests/CupriNet.UnitTests/NoiseKemTests.cs`).
 
-> **Open (OI-04.4):** received handshake payloads are decrypted and discarded. Message 1 accepts trailing bytes, which
-> are mixed into `h`. Proposal: receivers MUST reject non-empty handshake payloads, keeping them reserved for a future
-> version.
+*Reference:* `src/CupriNet.Noise/NoiseKemHandshakeState.cs`, `src/CupriNet.Noise/NoiseStates.cs`,
+`src/CupriNet.Conjunction/NoiseConjunction.cs`.
+
+**Why this is enough.** Anyone can complete this handshake with anyone, including a party sitting between two
+others. Such a party holds two sessions with two different handshake hashes. Each end signs its own hash (§4.3), so
+a binding carried from one session to the other fails to verify.
+
+**Earlier versions.** Conjunction v1 and v2 used `Noise_XX_25519_ChaChaPoly_SHA256` with messages of 32, 96 and 64
+bytes. Both are Buried ([05 §5.4](05-versioning.md)). A v3 node meeting one fails at the first length check.
+
+> **Resolved (OI-04.4):** received handshake payloads used to be decrypted and discarded, and message 1 accepted
+> trailing bytes, which were mixed into `h`. A receiver now rejects any handshake payload.
 
 ## 4.3 Identity binding
 
 Each side proves possession of its long-term Ed25519 identity key (its **Seal**) by signing the handshake hash. Both
-messages are Noise transport messages on stream 0.
+messages are transport messages on stream 0, encrypted under the keys from §4.2.
 
 ### 4.3.1 Order
 
@@ -135,7 +160,7 @@ No message follows the two bindings.
 
 | Field | Type | Notes |
 |---|---|---|
-| bindingVersion | `u8` | `0x02`. This is the message format, not the CupriMark ordinal. `0x01` is the retired Conjunction v1 format and MUST be rejected |
+| bindingVersion | `u8` | `0x03`. This is the message format, not the CupriMark ordinal. `0x01` and `0x02` are the retired Conjunction v1 and v2 formats and MUST be rejected |
 | network | `string` | the overlay name (Concordium). Peers MUST agree on it exactly |
 | sealPublicKey | `bytes<len>` | Ed25519 public key, 32 bytes |
 | minOrdinal | `varuint` | lowest Conjunction version supported, ≤ 65,535 |
@@ -144,11 +169,11 @@ No message follows the two bindings.
 | targetTag | `bytes<len>` | empty, or 32 bytes on a Pilgrimage (10 §10.2.3). A receiver MUST treat a missing field as empty |
 
 ```
-signed_message = "cuprinet/conjunction/binding/v2" ‖ handshake_hash (32) ‖ u16(minOrdinal) ‖ u16(maxOrdinal)
+signed_message = "cuprinet/conjunction/binding/v3" ‖ handshake_hash (64) ‖ u16(minOrdinal) ‖ u16(maxOrdinal)
 signature      = Ed25519.Sign(seal_private_key, signed_message)
 ```
 
-The label is 31 bytes of raw ASCII with no length prefix, so the signed message is 67 bytes. It keeps a binding
+The label is 31 bytes of raw ASCII with no length prefix, so the signed message is 99 bytes. It keeps a binding
 signature from ever being valid as anything else the Seal signs.
 
 The signature does not cover `network` or `targetTag`. The Noise channel protects both, and `h` is unique to the
@@ -168,7 +193,7 @@ only refusal currently defined is `"no such Shrine at this endpoint"`.
 
 A receiver MUST perform these checks in order, and MUST close the Vessel on the first failure:
 
-1. the first byte is `0x01` (or `0xFF`, which means a refusal: report it and close);
+1. the first byte is `0x03` (or `0xFF`, which means a refusal: report it and close);
 2. the binding parses, and each ordinal is ≤ 65,535;
 3. `network` equals the receiver's own network name (byte-exact);
 4. `minOrdinal ≤ maxOrdinal`;
@@ -181,11 +206,11 @@ The peer's identity is `SHA-256(sealPublicKey)`.
 
 *Reference:* `src/CupriNet.Conjunction/NoiseConjunction.cs:31-264`.
 
-> **Resolved (OI-04.5):** the signed message now begins with a domain-separation label (binding format 2, Conjunction
-> v2).
+> **Resolved (OI-04.5):** the signed message begins with a domain-separation label (since binding format 2,
+> Conjunction v2).
 >
 > **Open (OI-04.6):** I reveals its long-term identity before authenticating R, and a resolving R sends its own
-> identity before verifying I's. For an ordinary pairing, the identity hiding XX normally provides is therefore lost.
+> identity before verifying I's. For an ordinary pairing, a party in the middle therefore learns both identities.
 > Pilgrims and Ferryman requesters use throwaway identities, which limits the exposure.
 >
 > **Open (OI-04.7):** negotiation failure is not signalled: one side may consider the session open while the other

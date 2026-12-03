@@ -44,7 +44,7 @@ address      = Bech32Encode(hrp = "cupri", data = signet_sigil)
 All handshake traffic is on stream 0. In order:
 
 1. **Toll** (if the host requires it): see [04-conjunction.md §Toll](04-conjunction.md).
-2. **Noise_XX:** see [04-conjunction.md](04-conjunction.md). The Pilgrim is the initiator.
+2. **Transport handshake:** see [04-conjunction.md §4.2](04-conjunction.md). The Pilgrim is the initiator.
 3. **Identity binding:** see [04-conjunction.md](04-conjunction.md), with the Shrine-specific rules below.
 4. **Rites:** the Vessel is demultiplexed by stream id.
 
@@ -69,7 +69,7 @@ Signet to a passive observer. It places a **target tag** in the trailing `target
 
 ```
 target_tag = HKDF-SHA256(ikm  = signet_sigil,          ; 32 bytes
-                         salt = handshake_hash,        ; Noise h after msg 3
+                         salt = handshake_hash,        ; h after msg 2, 64 bytes
                          info = "cuprinet:shrine-target:v1",
                          L    = 32)
 ```

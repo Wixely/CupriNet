@@ -14,41 +14,61 @@ public sealed class BclHashProvider : IHashProvider
 }
 
 /// <summary>
-/// HKDF-SHA256 (RFC 5869) implemented directly over HMAC-SHA256. We do NOT use <c>HKDF.DeriveKey</c>: its
-/// OpenSSL-backed path on Linux rejects <em>empty</em> input key material, whereas Windows/CNG accepts it — and
-/// Noise's <c>Split()</c> derives its transport keys with an empty IKM, so relying on the BCL HKDF makes every
-/// handshake fail on Linux. HMAC over an empty message is well-defined and portable, so this is correct
-/// everywhere and produces the exact RFC 5869 output.
+/// HKDF (RFC 5869) implemented directly over HMAC, with SHA-256 unless another hash is named. We do NOT use
+/// <c>HKDF.DeriveKey</c>: its OpenSSL-backed path on Linux rejects <em>empty</em> input key material, whereas
+/// Windows/CNG accepts it — and Noise's <c>Split()</c> derives its transport keys with an empty IKM, so relying on
+/// the BCL HKDF makes every handshake fail on Linux. HMAC over an empty message is well-defined and portable, so
+/// this is correct everywhere and produces the exact RFC 5869 output.
 /// </summary>
 public sealed class BclHkdf : IKdf
 {
-    private const int HashLen = 32; // SHA-256
+    private readonly HashAlgorithmName _hash;
+    private readonly int _hashLen;
+
+    public BclHkdf()
+        : this(HashAlgorithmName.SHA256)
+    {
+    }
+
+    public BclHkdf(HashAlgorithmName hash)
+    {
+        _hash = hash;
+        _hashLen = hash == HashAlgorithmName.SHA256 ? 32
+            : hash == HashAlgorithmName.SHA384 ? 48
+            : hash == HashAlgorithmName.SHA512 ? 64
+            : throw new ArgumentException("HKDF supports SHA-256, SHA-384 and SHA-512.", nameof(hash));
+    }
 
     public byte[] DeriveKey(ReadOnlySpan<byte> inputKeyMaterial, ReadOnlySpan<byte> salt, ReadOnlySpan<byte> info, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(length, 255 * HashLen);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(length, 255 * _hashLen);
 
-        // Extract: PRK = HMAC-SHA256(salt, IKM). An empty salt is treated as HashLen zero bytes (RFC 5869 §2.2).
-        var saltKey = salt.IsEmpty ? new byte[HashLen] : salt.ToArray();
-        var prk = HMACSHA256.HashData(saltKey, inputKeyMaterial);
+        // Extract: PRK = HMAC(salt, IKM). An empty salt is treated as HashLen zero bytes (RFC 5869 §2.2).
+        var saltKey = salt.IsEmpty ? new byte[_hashLen] : salt.ToArray();
+        byte[] prk;
+        using (var extract = IncrementalHash.CreateHMAC(_hash, saltKey))
+        {
+            extract.AppendData(inputKeyMaterial);
+            prk = extract.GetHashAndReset();
+        }
 
-        // Expand: T(0) = empty; T(i) = HMAC-SHA256(PRK, T(i-1) || info || i); OKM = T(1) || T(2) || … (RFC 5869 §2.3).
+        // Expand: T(0) = empty; T(i) = HMAC(PRK, T(i-1) || info || i); OKM = T(1) || T(2) || … (RFC 5869 §2.3).
         var okm = new byte[length];
-        Span<byte> block = stackalloc byte[HashLen];
+        Span<byte> block = stackalloc byte[_hashLen];
         var blockLength = 0;
         var produced = 0;
         byte counter = 1;
         while (produced < length)
         {
-            using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, prk);
+            using var hmac = IncrementalHash.CreateHMAC(_hash, prk);
             hmac.AppendData(block[..blockLength]);
             hmac.AppendData(info);
             hmac.AppendData([counter]);
             hmac.GetHashAndReset(block);
-            blockLength = HashLen;
+            blockLength = _hashLen;
 
-            var take = Math.Min(HashLen, length - produced);
+            var take = Math.Min(_hashLen, length - produced);
             block[..take].CopyTo(okm.AsSpan(produced));
             produced += take;
             counter++;

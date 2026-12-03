@@ -79,8 +79,11 @@ public static class CupriMarks
             // be rewritten on-path and read by anyone, and its binding signature carried no domain label.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the stream id is sealed with the payload (authenticated and hidden), and the identity binding
-            // signs a labelled context. A security bump: v1 is not negotiable at all.
-            new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
+            // signs a labelled context. Buried: its session keys came from X25519 alone.
+            new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
+            // v3 — the transport handshake is one ephemeral ML-KEM-1024 exchange over AES-256-GCM and SHA-512, in
+            // place of Noise_XX over X25519. A security bump: v2 is not negotiable at all.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(Consecration,
         [
