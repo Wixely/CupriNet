@@ -11,18 +11,10 @@ namespace CupriNet.Alembic.Simulacrum;
 /// </summary>
 public sealed class SimulacrumSuite : ICryptoSuite
 {
-    /// <summary>Ed25519-shaped signature length, so the signature slot matches the secure suite.</summary>
-    public const int SignatureSize = 64;
-
-    /// <summary>Ed25519-shaped public key length.</summary>
-    public const int PublicKeySize = 32;
-
-    /// <summary>X25519/Ed25519-shaped private key length.</summary>
-    public const int PrivateKeySize = 32;
-
     private readonly BclHashProvider _hash = new();
-    private readonly BclHkdf _kdf = new();
+    private readonly BclHkdf _kdf = new(HashAlgorithmName.SHA384);
     private readonly BclHkdf _kdf512 = new(HashAlgorithmName.SHA512);
+    private readonly BclHkdf _kdf256 = new(HashAlgorithmName.SHA256);
 
     public SimulacrumSuite(InsecureConsent consent)
     {
@@ -35,7 +27,7 @@ public sealed class SimulacrumSuite : ICryptoSuite
 
     public IAead Aead { get; } = new PassthroughAead();
 
-    public IAead AesGcm { get; } = new PassthroughAead();
+    public IAead ChaCha20Poly1305 { get; } = new PassthroughAead();
 
     public IHashProvider Hash => _hash;
 
@@ -43,7 +35,14 @@ public sealed class SimulacrumSuite : ICryptoSuite
 
     public IKdf Kdf512 => _kdf512;
 
+    public IKdf Kdf256 => _kdf256;
+
     public IPasswordHardener Passwords { get; } = new WeakHardener();
+
+    // A stand-in as weak as the other, kept apart from it so the two never derive the same channel.
+    public IPasswordHardener Pbkdf2 { get; } = new WeakHardener("pbkdf2");
+
+    public ISealScheme CompositeSeal { get; } = new HollowCompositeSeal();
 
     public IVerifier Verifier { get; } = new CredulousVerifier();
 
@@ -51,21 +50,9 @@ public sealed class SimulacrumSuite : ICryptoSuite
 
     public IKem Kem { get; } = new UnsupportedKem();
 
-    public ISigner CreateSigner(ReadOnlySpan<byte> privateSeal)
-    {
-        if (privateSeal.Length != PrivateKeySize)
-            throw new ArgumentException($"Private Seal must be {PrivateKeySize} bytes.", nameof(privateSeal));
-        return new EmptySigner(DerivePublicKey(privateSeal));
-    }
+    public ISigner CreateSigner(ReadOnlySpan<byte> privateSeal) => CompositeSeal.CreateSigner(privateSeal);
 
-    public SealKeyPair GenerateSeal()
-    {
-        var privateKey = RandomNumberGenerator.GetBytes(PrivateKeySize);
-        return new SealKeyPair(privateKey, DerivePublicKey(privateKey));
-    }
-
-    // A deterministic stand-in for a real public key: the SHA-256 of the private key.
-    private static byte[] DerivePublicKey(ReadOnlySpan<byte> privateKey) => SHA256.HashData(privateKey);
+    public SealKeyPair GenerateSeal() => CompositeSeal.Generate();
 
     private sealed class PassthroughAead : IAead
     {
@@ -88,13 +75,6 @@ public sealed class SimulacrumSuite : ICryptoSuite
                 return null;
             return ciphertextAndTag[..^TagSize].ToArray();
         }
-    }
-
-    private sealed class EmptySigner(byte[] publicKey) : ISigner
-    {
-        public ReadOnlyMemory<byte> PublicKey { get; } = publicKey;
-
-        public byte[] Sign(ReadOnlySpan<byte> message) => new byte[SignatureSize];
     }
 
     private sealed class CredulousVerifier : IVerifier
@@ -132,7 +112,40 @@ public sealed class SimulacrumSuite : ICryptoSuite
         public byte[] Decapsulate(ReadOnlySpan<byte> decapsulationKey, ReadOnlySpan<byte> ciphertext) => throw new NotSupportedException(Message);
     }
 
-    private sealed class WeakHardener : IPasswordHardener
+    /// <summary>The composite Seal's shapes with none of its substance: empty signatures, and everything verifies.</summary>
+    private sealed class HollowCompositeSeal : ISealScheme
+    {
+        public string Name => "Simulacrum composite";
+        public int PrivateKeySize => 64;
+        public int PublicKeySize => 2624;
+        public int SignatureSize => 4691;
+
+        public SealKeyPair Generate()
+        {
+            var privateKey = RandomNumberGenerator.GetBytes(PrivateKeySize);
+            return new SealKeyPair(privateKey, DerivePublicKey(privateKey));
+        }
+
+        public byte[] DerivePublicKey(ReadOnlySpan<byte> privateKey)
+        {
+            if (privateKey.Length != PrivateKeySize)
+                throw new ArgumentException($"Private Seal must be {PrivateKeySize} bytes.", nameof(privateKey));
+            return new BclHkdf().DeriveKey(privateKey, [], "simulacrum/composite-seal"u8, PublicKeySize);
+        }
+
+        public ISigner CreateSigner(ReadOnlySpan<byte> privateKey) => new HollowSigner(DerivePublicKey(privateKey), SignatureSize);
+
+        public bool Verify(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature, ReadOnlySpan<byte> publicKey) => true;
+
+        private sealed class HollowSigner(byte[] publicKey, int signatureSize) : ISigner
+        {
+            public ReadOnlyMemory<byte> PublicKey { get; } = publicKey;
+
+            public byte[] Sign(ReadOnlySpan<byte> message) => new byte[signatureSize];
+        }
+    }
+
+    private sealed class WeakHardener(string? domain = null) : IPasswordHardener
     {
         // Deterministic and fast — explicitly NOT memory-hard. A stand-in for Argon2id only.
         public byte[] Harden(ReadOnlySpan<byte> password, ReadOnlySpan<byte> salt, int length)
@@ -143,7 +156,8 @@ public sealed class SimulacrumSuite : ICryptoSuite
             salt.CopyTo(seed.AsSpan(password.Length));
             var ikm = SHA256.HashData(seed);
             var output = new byte[length];
-            HKDF.DeriveKey(HashAlgorithmName.SHA256, ikm, output, salt, info: "cuprinet/simulacrum/harden"u8);
+            HKDF.DeriveKey(HashAlgorithmName.SHA256, ikm, output, salt,
+                info: System.Text.Encoding.ASCII.GetBytes(domain is null ? "cuprinet/simulacrum/harden" : $"cuprinet/simulacrum/harden/{domain}"));
             return output;
         }
     }

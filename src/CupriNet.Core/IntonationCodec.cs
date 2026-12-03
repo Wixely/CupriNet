@@ -12,7 +12,7 @@ namespace CupriNet.Core;
 public static class IntonationCodec
 {
     /// <summary>The current Intonation document version.</summary>
-    public const byte CurrentVersion = 2;
+    public const byte CurrentVersion = 3;
 
     /// <summary>Max beacons/seed records accepted, to bound a malicious link (a Ward).</summary>
     public const int MaxBeacons = 32;

@@ -18,6 +18,7 @@ public interface IAead
 public interface IHashProvider
 {
     byte[] Sha256(ReadOnlySpan<byte> data);
+    byte[] Sha384(ReadOnlySpan<byte> data);
     byte[] Sha512(ReadOnlySpan<byte> data);
 }
 
@@ -103,4 +104,32 @@ public interface IKem
     /// <see cref="ArgumentException"/> when the ciphertext is the wrong length.
     /// </summary>
     byte[] Decapsulate(ReadOnlySpan<byte> decapsulationKey, ReadOnlySpan<byte> ciphertext);
+}
+
+/// <summary>
+/// A signature scheme a Seal can be made under: its sizes, key generation, signing and verification. A suite's
+/// <see cref="ICryptoSuite.CreateSigner"/>, <see cref="ICryptoSuite.GenerateSeal"/> and
+/// <see cref="ICryptoSuite.Verifier"/> are the scheme in use today; <see cref="ICryptoSuite.CompositeSeal"/> is the
+/// one that follows it.
+/// </summary>
+public interface ISealScheme
+{
+    string Name { get; }
+
+    /// <summary>Private key length in bytes, as stored.</summary>
+    int PrivateKeySize { get; }
+
+    int PublicKeySize { get; }
+
+    int SignatureSize { get; }
+
+    SealKeyPair Generate();
+
+    /// <summary>Derives the public key for a private key.</summary>
+    byte[] DerivePublicKey(ReadOnlySpan<byte> privateKey);
+
+    ISigner CreateSigner(ReadOnlySpan<byte> privateKey);
+
+    /// <summary>Verifies a detached signature. A key or signature of the wrong length never verifies.</summary>
+    bool Verify(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature, ReadOnlySpan<byte> publicKey);
 }

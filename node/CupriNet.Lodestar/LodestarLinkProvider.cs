@@ -41,7 +41,9 @@ public sealed class LodestarLinkProvider
                 return c;
 
             var link = _node.IntoneUri(_lifetime, now, transports);
-            var snapshot = new LodestarLinkSnapshot(link, RenderQr(link), now);
+            // The QR code carries the short link: a signed link holds a Seal's key and signature, far past what a
+            // QR code can hold. Following it pins this node's Sigil just the same.
+            var snapshot = new LodestarLinkSnapshot(link, RenderQr(_node.SummonUri(transports)), now);
             _cache[transports] = snapshot;
             return snapshot;
         }

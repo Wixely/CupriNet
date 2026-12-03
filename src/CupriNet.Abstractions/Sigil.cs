@@ -3,17 +3,17 @@ using System.Security.Cryptography;
 namespace CupriNet.Abstractions;
 
 /// <summary>
-/// A node's public mark: the SHA-256 of its long-term identity (Seal) public key.
+/// A node's public mark: the SHA-384 of its long-term identity (Seal) public key.
 /// This is the pseudonymous overlay identifier used throughout the Concordance.
 /// </summary>
 public readonly struct Sigil : IEquatable<Sigil>
 {
     /// <summary>Length of a Sigil in bytes.</summary>
-    public const int Size = 32;
+    public const int Size = 48;
 
     private readonly byte[]? _bytes;
 
-    /// <summary>Wraps an existing 32-byte mark.</summary>
+    /// <summary>Wraps an existing 48-byte mark.</summary>
     public Sigil(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length != Size)
@@ -23,9 +23,9 @@ public readonly struct Sigil : IEquatable<Sigil>
 
     /// <summary>Derives the Sigil for a Seal (identity) public key.</summary>
     public static Sigil FromSealPublicKey(ReadOnlySpan<byte> sealPublicKey)
-        => new(SHA256.HashData(sealPublicKey));
+        => new(SHA384.HashData(sealPublicKey));
 
-    /// <summary>The raw 32 bytes. Empty for a default-constructed Sigil.</summary>
+    /// <summary>The raw 48 bytes. Empty for a default-constructed Sigil.</summary>
     public ReadOnlySpan<byte> Span => _bytes ?? [];
 
     /// <summary>True for a default (all-zero-length) Sigil.</summary>

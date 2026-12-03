@@ -177,10 +177,10 @@ public sealed class ChatService : IAsyncDisposable
     /// </summary>
     public static ReachabilityChoice? DetectMode(string url)
     {
-        if (string.IsNullOrWhiteSpace(url) || !IntonationUri.TryParse(url.Trim(), out var intonation, out _))
+        if (string.IsNullOrWhiteSpace(url) || LinkBeacons(url) is not { } beacons)
             return null;
-        var hasClearnet = intonation.Beacons.Any(b => b.Kind is EndpointKind.Host or EndpointKind.Mapped or EndpointKind.Manual);
-        var hasOnion = intonation.Beacons.Any(b => b.Kind == EndpointKind.Onion);
+        var hasClearnet = beacons.Any(b => b.Kind is EndpointKind.Host or EndpointKind.Mapped or EndpointKind.Manual);
+        var hasOnion = beacons.Any(b => b.Kind == EndpointKind.Onion);
         if (hasOnion && !hasClearnet) return ReachabilityChoice.Tor;
         if (hasClearnet) return ReachabilityChoice.Clearnet;
         return null;
@@ -196,9 +196,9 @@ public sealed class ChatService : IAsyncDisposable
     {
         if (string.IsNullOrWhiteSpace(url))
             return "Paste a cuprinet:// link to join.";
-        if (!IntonationUri.TryParse(url.Trim(), out var intonation, out _))
+        if (LinkBeacons(url) is not { } beacons)
             return "That doesn't look like a valid cuprinet:// link.";
-        var reachable = intonation.Beacons.Any(b =>
+        var reachable = beacons.Any(b =>
             b.Kind is EndpointKind.Host or EndpointKind.Mapped or EndpointKind.Manual or EndpointKind.Onion);
         if (!reachable)
             return "That link is valid but carries no reachable address — the sender is likely on a LAN with no " +
@@ -368,6 +368,19 @@ public sealed class ChatService : IAsyncDisposable
             .ToList();
     }
 
+    /// <summary>
+    /// The addresses a pasted link carries, whichever kind it is: a full signed link, or the short one a QR code
+    /// holds. Null if it is neither.
+    /// </summary>
+    private static IReadOnlyList<Beacon>? LinkBeacons(string url)
+        => IntonationUri.TryParse(url.Trim(), out var intonation, out _) ? intonation.Beacons
+            : Summons.TryParse(url.Trim(), out var summons) ? summons.Beacons
+            : null;
+
+    /// <summary>The short link for a QR code: this node's fingerprint and addresses, with no signature to carry.</summary>
+    public string GenerateShortLink()
+        => _node?.SummonUri() ?? throw new InvalidOperationException("The node is not started yet.");
+
     public string GenerateLink()
     {
         if (_node is null)
@@ -385,6 +398,25 @@ public sealed class ChatService : IAsyncDisposable
     {
         if (_node is null)
             return;
+
+        // The short link from a QR code: nothing in it is signed, and the connection is pinned to the fingerprint
+        // it names, so only that node can answer.
+        if (Summons.TryParse(link.Trim(), out var summons))
+        {
+            Status?.Invoke($"Connecting to fingerprint {Bech32.Fingerprint(summons.Sigil)}.");
+            try
+            {
+                var reached = await _node.ConjoinAsync(summons, DateTimeOffset.UtcNow, _cts.Token);
+                Status?.Invoke("Paired with a peer.");
+                await OnPeerPairedAsync(reached);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Status?.Invoke($"Could not connect: {ex.Message}");
+            }
+            return;
+        }
+
         if (!IntonationUri.TryParse(link.Trim(), out var intonation, out _))
         {
             Status?.Invoke("That does not look like a CupriChatLite link.");
@@ -982,7 +1014,7 @@ public sealed class ChatService : IAsyncDisposable
         var known = new KnownPeer
         {
             Sigil = node.Sigil,
-            SealPublicKey = node.SealPublicKey,
+            SealPublicKey = [], // an announcement names the Sigil only; the key is learned when the peer answers
             Beacons = [node.ToBeacon()],
             LastSeenUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
         };
@@ -1418,7 +1450,7 @@ public sealed class ChatService : IAsyncDisposable
     private static Watchword ChannelFromName(string name)
     {
         var seed = Encoding.UTF8.GetBytes("cuprichatlite/channel/" + name.ToLowerInvariant());
-        var salt = SHA256.HashData(seed).AsSpan(0, 16).ToArray();
+        var salt = SHA384.HashData(seed).AsSpan(0, 16).ToArray();
         var code = $"channel#{Base64Url.EncodeToString(salt)}";
         if (!Watchword.TryParse(code, out var watchword))
             throw new InvalidOperationException("Failed to derive the channel watchword.");

@@ -48,6 +48,13 @@ public sealed class VeilCipher
     /// <summary>Bytes of the sequence number carried under the seal.</summary>
     public const int SequenceSize = 8;
 
+    /// <summary>
+    /// The most frames one key may seal. Nonces are random, and AES-GCM with random 96-bit nonces is only safe
+    /// for 2³² messages under one key (SP 800-38D §8.3). Past it a Veil refuses to seal: the channel is
+    /// consecrated again, which makes new keys.
+    /// </summary>
+    public const long MaxFrames = 1L << 32;
+
     private readonly IAead _aead;
     private readonly byte[] _sealKey;
     private readonly byte[] _openKey;
@@ -80,8 +87,11 @@ public sealed class VeilCipher
 
     public byte[] Seal(ReadOnlySpan<byte> plaintext, ReadOnlySpan<byte> associatedData = default)
     {
+        var sequence = Interlocked.Increment(ref _sent);
+        if (sequence > MaxFrames)
+            throw new InvalidOperationException("This Veil key has sealed as many frames as it safely can; the channel must be consecrated again.");
         var numbered = new byte[SequenceSize + plaintext.Length];
-        BinaryPrimitives.WriteUInt64BigEndian(numbered, (ulong)Interlocked.Increment(ref _sent));
+        BinaryPrimitives.WriteUInt64BigEndian(numbered, (ulong)sequence);
         plaintext.CopyTo(numbered.AsSpan(SequenceSize));
 
         var nonce = RandomNumberGenerator.GetBytes(_aead.NonceSize);

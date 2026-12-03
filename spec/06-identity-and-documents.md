@@ -4,9 +4,13 @@
 
 ## 6.1 Node identity
 
-A node's long-term identity is an Ed25519 key pair, its **Seal**. Its identifier is its **Sigil**:
-`SHA-256(seal_public_key)` (02 §2.3). A Sigil is rendered for humans as Bech32 with HRP `cupri`, using the
-same encoding as a Shrine address (10 §10.1).
+A node's long-term identity is its **Seal**: a composite of an Ed25519 key and an ML-DSA-87 key (02 §2.1.1). Its
+public key is 2624 bytes and its signatures are 4691 bytes. Its identifier is its **Sigil**:
+`SHA-384(seal_public_key)`, 48 bytes (02 §2.3). A Sigil is rendered for humans as Bech32 with HRP `cupri`, using
+the same encoding as a Shrine address (10 §10.1). The rendering is 89 characters: `cupri1`, 77 data characters and
+a 6-character checksum.
+
+*Reference:* `src/CupriNet.Core/Bech32.cs`.
 
 The **network** (Concordium) is a UTF-8 string naming the overlay. Two nodes interoperate only if the strings are
 byte-equal. There is no default value.
@@ -15,12 +19,12 @@ byte-equal. There is no default value.
 
 ## 6.2 Signed document envelope
 
-PeerRecord, Intonation, Decree and LanPresence all share one envelope:
+PeerRecord, Intonation and Decree all share one envelope:
 
 | Field | Type |
 |---|---|
 | body | `bytes<len>` |
-| signature | `bytes<len>`: Ed25519 over `label ‖ 0x00 ‖ body`, the label naming the document (02 §2.4) |
+| signature | `bytes<len>`: the Seal's signature (4691 bytes) over `label ‖ 0x00 ‖ body`, the label naming the document (02 §2.4) |
 
 A verifier MUST verify the signature over the label for the document type it expects, followed by `0x00` and the
 `body` bytes **as received**. A node that stores a document and later
@@ -48,6 +52,7 @@ document:
 |---|---|
 | PeerRecord | 8 |
 | Intonation | 32 |
+| Summons | 4 |
 | Decree | 8 |
 
 Dial order is Host, then Mapped, then Manual, then Onion (via Tor) as a fallback. Kind `3` (Relay) is no longer
@@ -64,7 +69,9 @@ ignored when dialling from an Intonation and honoured when dialling from a PeerR
 
 ## 6.4 Intonation (bootstrap link)
 
-An Intonation is a signed, expiring invitation to connect to a node. It is usually shared as a link or QR code.
+An Intonation is a signed, expiring invitation to connect to a node. It is usually shared as a link. It is several
+kilobytes (its key and signature alone are 7,315 bytes) and does not fit a QR code; a QR code carries a Summons
+instead (§6.5).
 
 ### 6.4.1 URI
 
@@ -76,7 +83,7 @@ cuprinet://intone/<base64url(document)>
 - The prefix is case-sensitive.
 - The URI has no query or fragment.
 
-*Reference:* `src/CupriNet.Core/IntonationUri.cs:9-49`.
+*Reference:* `src/CupriNet.Core/IntonationUri.cs`.
 
 > **Open (OI-06.4):** whether a decoder accepts padding or whitespace in the base64url is currently whatever .NET
 > does. Proposal: reject both.
@@ -87,11 +94,11 @@ The body is wrapped in the §6.2 envelope and signed by the inviter's Seal.
 
 | # | Field | Type | Notes |
 |---|---|---|---|
-| 1 | version | `u8` | CupriMark `intonation` (currently 2) |
+| 1 | version | `u8` | CupriMark `intonation` (currently 3; the signature label is `cuprinet/intonation/v3`) |
 | 2 | network | `string` | |
-| 3 | inviterSealPublicKey | `bytes<len>` | 32 |
+| 3 | inviterSealPublicKey | `bytes<len>` | 2624 |
 | 4 | beacons | beacon list | ≤ 32 |
-| 5 | litany | `varuint n` (≤ 32), then `n × bytes<len>` | each entry is a 32-byte Sigil: a sample of peers the inviter knows |
+| 5 | litany | `varuint n` (≤ 32), then `n × bytes<len>` | each entry is a 48-byte Sigil: a sample of peers the inviter knows |
 | 6 | issuedAt | `u64` | Unix seconds |
 | 7 | severance | `u64` | Unix seconds; the expiry |
 | 8 | nonce | `bytes<len>` | 16 random bytes |
@@ -112,7 +119,7 @@ Shrine block. With no trailer fields, the body ends after field 9.
 3. runs of whitespace fold to one space, and the result is trimmed;
 4. the result is clamped to 48 Unicode scalar values.
 
-*Reference:* `src/CupriNet.Core/IntonationCodec.cs:14-163`, `src/CupriNet.Core/Monikers.cs:21-77`.
+*Reference:* `src/CupriNet.Core/IntonationCodec.cs`, `src/CupriNet.Core/Monikers.cs`.
 
 > **Open (OI-06.5), reduced:** moniker normalisation depends on the runtime's Unicode tables. It no longer affects
 > whether a document verifies (OI-06.2), but two implementations can still display different names for the same bytes.
@@ -150,7 +157,7 @@ Lists the Ferryman relays through which the inviter can be reached when none of 
 |---|---|---|
 | version | `u8` | CupriMark `relay-route` (currently 1) |
 | count | `varuint` | 1–4 |
-| per route: relaySigil | `bytes<len>` | 32 bytes: the relay's Sigil |
+| per route: relaySigil | `bytes<len>` | 48 bytes: the relay's Sigil |
 | per route: host | `string` | 1–255 bytes: the relay's address |
 | per route: port | `varuint` | 1–65,535 |
 | per route: handle | `bytes<len>` | 16 bytes: what to ask the relay for |
@@ -176,34 +183,69 @@ A receiver MUST reject the Intonation unless, in order:
 5. `now ≤ severance` (Unix seconds).
 
 On success, the receiver dials the beacons and runs the Conjunction **pinned to**
-`SHA-256(inviterSealPublicKey)`.
+`SHA-384(inviterSealPublicKey)`.
 
 > **Open (OI-06.8):** `issuedAt` is never checked, so future-dated links are accepted. No maximum lifetime is
 > enforced. The reference mint defaults to a 2 h lifetime.
 
-## 6.5 PeerRecord
+## 6.5 Summons (short link)
+
+A Summons is a short, unsigned link naming a node and where to find it. It is the link for anything too small to
+carry an Intonation, a QR code above all.
+
+```
+cuprinet://summon/<base64url(summons)>
+```
+
+base64url is RFC 4648 §5, unpadded. The prefix is case-sensitive.
+
+| Field | Type | Notes |
+|---|---|---|
+| version | `u8` | CupriMark `summons` (currently 1), accepted pattern ([05](05-versioning.md)) |
+| network | `string` | |
+| sigil | `bytes<len>` | 48 bytes: the node to reach |
+| beacons | beacon list (§6.3) | ≤ 4, encoded as the Intonation's beacon list is |
+
+A receiver MUST reject a Summons when:
+
+- the URL is longer than 1024 characters;
+- its version is not accepted;
+- `sigil` is not 48 bytes;
+- it carries more than 4 beacons;
+- bytes follow the beacon list.
+
+A Summons is not signed. A node that follows one MUST refuse it if `network` is not its own, and MUST pin the
+Conjunction to the Sigil it names (04 §4.3.4 step 6). That pin is its only authentication: an altered Summons
+either names a different node or names addresses where that node is not found.
+
+A Summons carries no expiry, Litany, relay route, Shrine or WebRTC endpoint.
+
+*Reference:* `src/CupriNet.Core/Summons.cs`, `src/CupriNet.Hosting/CupriNode.cs` (`Summon`,
+`ConjoinAsync(Summons, …)`).
+
+## 6.6 PeerRecord
 
 A PeerRecord is a node's self-description on the overlay. It travels in gossip and discovery responses
 ([07](07-overlay.md)).
 
 | # | Field | Type | Notes |
 |---|---|---|---|
-| 1 | sealPublicKey | `bytes<len>` | 32 |
+| 1 | sealPublicKey | `bytes<len>` | 2624 |
 | 2 | endpoints | beacon list | ≤ 8 |
 | 3 | sequence | `u64` | higher replaces lower; the reference uses Unix milliseconds |
 | 4 | issuedAt | `u64` | Unix seconds |
 | 5 | capabilities | `u32` | flags: `1` Relay, `2` ChannelProvider |
 | 6 | moniker | `string` | *optional trailer*, normalised as in §6.4.2 |
 
-The record is wrapped in the §6.2 envelope and signed by the record's own Seal. The record's Sigil is
-`SHA-256(sealPublicKey)`.
+The record is wrapped in the §6.2 envelope and signed by the record's own Seal (signature 4691 bytes). The
+record's Sigil is `SHA-384(sealPublicKey)`.
 
-*Reference:* `src/CupriNet.Concordance/PeerRecord.cs:10-140`.
+*Reference:* `src/CupriNet.Concordance/PeerRecord.cs`.
 
 > **Open (OI-06.9):** there is no freshness rule: `issuedAt` is never checked and records never expire. The Relay
 > capability flag is defined but never set (see 11).
 
-## 6.6 Local-only formats (not part of the protocol)
+## 6.7 Local-only formats (not part of the protocol)
 
 KnownPeer, KindredBook, the constellation warm-start cache, KnownRelays and the secret store are node-local storage.
 They are listed here only so that readers know they are deliberately out of scope.

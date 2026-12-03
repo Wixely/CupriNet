@@ -375,7 +375,7 @@ public sealed partial class CupriNode
 
         var storeKey = "ferryman/rendezvous/" + Convert.ToHexStringLower(relay.Span);
         var stored = await _secretStore.LoadAsync(storeKey, cancellationToken).ConfigureAwait(false);
-        if (stored is null || !TryDecodeKeyPair(stored, out var pair))
+        if (stored is null || !TryDecodeKeyPair(stored, out var pair) || pair.PrivateKey.Length != Suite.CompositeSeal.PrivateKeySize)
         {
             pair = Suite.GenerateSeal();
             var w = new CodexWriter();
@@ -502,7 +502,7 @@ public sealed partial class CupriNode
             var ephemeral = NodeIdentity.Generate(Suite); // the relay never learns our real Sigil
             if (_options.EnableToll)
                 await Toll.SolveAsync(raw, timed.Token).ConfigureAwait(false);
-            var conjunction = await NoiseConjunction.InitiateAsync(raw, ephemeral, Network, Suite, expectedPeer: expectedRelay, cancellationToken: timed.Token, policy: _options.ConjunctionPolicy).ConfigureAwait(false);
+            var conjunction = await NoiseConjunction.InitiateAsync(raw, ephemeral, Network, Suite, expectedPeer: expectedRelay, cancellationToken: timed.Token).ConfigureAwait(false);
             await DeclareSessionKindAsync(conjunction.Vessel, OverlayControl.KindFerryman, timed.Token).ConfigureAwait(false);
             return (conjunction.Vessel, conjunction.PeerSigil);
         }

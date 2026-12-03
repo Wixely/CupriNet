@@ -42,7 +42,7 @@ public sealed class ReliquaryDiskAssembler : IDisposable
             return false;
         if (data.Length != ExpectedChunkLength(index))
             return false;
-        if (!_suite.Hash.Sha256(data).AsSpan().SequenceEqual(_file.ChunkHashes[index]))
+        if (!CupriNet.Abstractions.ShortDigest.Of(data).AsSpan().SequenceEqual(_file.ChunkHashes[index]))
             return false;
 
         if (!_received[index])
@@ -65,13 +65,13 @@ public sealed class ReliquaryDiskAssembler : IDisposable
 
         _stream.Flush();
         _stream.Seek(0, SeekOrigin.Begin);
-        using (var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+        using (var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA384))
         {
             var buffer = new byte[64 * 1024];
             int read;
             while ((read = _stream.Read(buffer, 0, buffer.Length)) > 0)
                 hasher.AppendData(buffer, 0, read);
-            if (!hasher.GetHashAndReset().AsSpan().SequenceEqual(_file.FullHash))
+            if (!hasher.GetHashAndReset().AsSpan(0, CupriNet.Abstractions.ShortDigest.Size).SequenceEqual(_file.FullHash))
                 throw new ReliquaryException("Assembled file failed whole-file hash verification.");
         }
 

@@ -9,17 +9,18 @@ using CupriNet.Marks;
 namespace CupriNet.Traversal;
 
 /// <summary>A peer discovered on the local network: its identity plus a directly-dialable endpoint.</summary>
-public sealed record DiscoveredNode(Sigil Sigil, byte[] SealPublicKey, IPEndPoint Endpoint)
+public sealed record DiscoveredNode(Sigil Sigil, IPEndPoint Endpoint)
 {
     /// <summary>The reachable endpoint as a Host beacon.</summary>
     public Beacon ToBeacon() => new(EndpointKind.Host, Endpoint.Address.ToString(), Endpoint.Port);
 }
 
 /// <summary>
-/// UDP-based local-network discovery. A node announces a signed <see cref="LanPresence"/> to one or more
-/// targets (a broadcast/multicast address in production, or specific peers in tests); receivers validate
-/// the signature and network, ignore their own announcements, and learn a dialable endpoint from the
-/// datagram's source address plus the advertised listen port. Discovery is Layer-1 only.
+/// UDP-based local-network discovery. A node announces a <see cref="LanPresence"/> to one or more targets (a
+/// broadcast/multicast address in production, or specific peers in tests); receivers check the network and the
+/// age, ignore their own announcements, and learn a dialable endpoint from the datagram's source address plus the
+/// advertised listen port. Nothing here is authenticated: whoever dials a discovered peer pins its Sigil in the
+/// Conjunction. Discovery is Layer-1 only.
 /// </summary>
 public sealed class LanDiscovery : IDisposable
 {
@@ -29,7 +30,6 @@ public sealed class LanDiscovery : IDisposable
 
     private readonly NodeIdentity _identity;
     private readonly Concordium _network;
-    private readonly ICryptoSuite _suite;
     private readonly IReadOnlyList<IPEndPoint> _announceTargets;
     private readonly UdpClient _udp;
 
@@ -37,7 +37,7 @@ public sealed class LanDiscovery : IDisposable
     {
         _identity = identity ?? throw new ArgumentNullException(nameof(identity));
         _network = network;
-        _suite = suite ?? throw new ArgumentNullException(nameof(suite));
+        ArgumentNullException.ThrowIfNull(suite);
         _announceTargets = announceTargets ?? throw new ArgumentNullException(nameof(announceTargets));
         ArgumentNullException.ThrowIfNull(bindEndpoint);
 
@@ -52,8 +52,7 @@ public sealed class LanDiscovery : IDisposable
     /// <summary>Announces this node's presence, advertising the TCP port it accepts Vessels on.</summary>
     public async Task AnnounceAsync(int listenPort, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
-        var presence = LanPresenceSigner.Create(_identity, _network, listenPort, _suite, now);
-        var datagram = LanPresenceCodec.Encode(presence);
+        var datagram = LanPresenceCodec.Encode(LanPresence.Create(_identity.Sigil, _network, listenPort, now));
         foreach (var target in _announceTargets)
             await _udp.SendAsync(datagram, target, cancellationToken).ConfigureAwait(false);
     }
@@ -68,7 +67,7 @@ public sealed class LanDiscovery : IDisposable
             LanPresence presence;
             try
             {
-                (presence, _) = LanPresenceCodec.Decode(result.Buffer);
+                presence = LanPresenceCodec.Decode(result.Buffer);
             }
             catch (CodexFormatException)
             {
@@ -79,13 +78,11 @@ public sealed class LanDiscovery : IDisposable
                 continue; // a version this build can't speak (too new / superseded) — ignore, don't crash the loop
             if (presence.Network != _network)
                 continue;
-            if (presence.SealPublicKey.Length == 0 || !LanPresenceSigner.Verify(presence, _suite))
-                continue;
 
-            // Freshness: reject a stale or future-dated presence. Without this a captured announcement can be
-            // replayed indefinitely — and, since the endpoint is taken from the datagram source, replayed from the
-            // attacker's own IP to re-map the peer's Sigil to that address. (A dial still re-verifies the Sigil over
-            // Noise, so the residual same-window replay is a reachability nuisance, not impersonation.)
+            // Freshness: ignore a stale or future-dated presence, so an old announcement is not acted on for ever.
+            // It is no defence against a forged one, and is not meant to be: the endpoint is taken from the datagram
+            // source, so anyone on the network can point a Sigil at an address. A dial verifies the Sigil over the
+            // Conjunction, so that is a reachability nuisance, not impersonation.
             var skew = DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeSeconds(presence.IssuedAtUnix);
             if (skew > MaxPresenceAge || skew < -MaxPresenceAge)
                 continue;
@@ -95,7 +92,7 @@ public sealed class LanDiscovery : IDisposable
                 continue; // ignore our own announcements
 
             var endpoint = new IPEndPoint(result.RemoteEndPoint.Address, presence.ListenPort);
-            return new DiscoveredNode(sigil, presence.SealPublicKey, endpoint);
+            return new DiscoveredNode(sigil, endpoint);
         }
     }
 

@@ -27,8 +27,8 @@ internal sealed class NoiseAlgorithms
     {
         _hash = suite.Hash;
         _sha512 = aesGcmSha512;
-        Aead = aesGcmSha512 ? suite.AesGcm : suite.Aead;
-        Kdf = aesGcmSha512 ? suite.Kdf512 : suite.Kdf;
+        Aead = aesGcmSha512 ? suite.Aead : suite.ChaCha20Poly1305;
+        Kdf = aesGcmSha512 ? suite.Kdf512 : suite.Kdf256;
     }
 
     public IAead Aead { get; }

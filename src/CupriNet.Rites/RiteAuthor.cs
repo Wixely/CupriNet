@@ -42,7 +42,7 @@ public sealed record RiteIdentity(byte[] SealPublicKey, byte[] SealPrivateKey);
 
 /// <summary>
 /// The optional authenticated-authorship envelope shared by all three rites (Epistle, Conduit, Reliquary).
-/// When present it carries the author's Seal public key plus an Ed25519 signature over a domain-separated
+/// When present it carries the author's Seal public key plus a signature over a domain-separated
 /// digest of the rite's canonical content. Because the channel key only proves <em>membership</em> — not
 /// <em>authorship</em> — a relaying member (or the transport) could otherwise forge or rewrite the author
 /// of a message that is passed peer-to-peer. This envelope closes that: the signature binds the author's
@@ -55,7 +55,7 @@ public static class RiteAuthor
     private const string DomainPrefix = "cuprinet/rite/";
 
     /// <summary>Maximum accepted Seal public-key length (matches the checks elsewhere in the codebase).</summary>
-    public const int MaxSealPublicKey = 64;
+    public const int MaxSealPublicKey = SealLimits.MaxPublicKeyBytes;
 
     /// <summary>Signs <paramref name="content"/> for a rite <paramref name="domain"/>, returning the envelope.</summary>
     public static (byte[] PublicKey, byte[] Signature) Sign(
@@ -82,7 +82,7 @@ public static class RiteAuthor
             return !requireAuthor;
         if (publicKey is null || signature is null)
             return false;
-        if (publicKey.Length is 0 or > MaxSealPublicKey || signature.Length == 0)
+        if (publicKey.Length is 0 or > MaxSealPublicKey || signature.Length is 0 or > SealLimits.MaxSignatureBytes)
             return false;
         return suite.Verifier.Verify(Digest(domain, content), signature, publicKey);
     }
@@ -96,6 +96,6 @@ public static class RiteAuthor
         var buffer = new byte[prefix.Length + content.Length];
         prefix.CopyTo(buffer, 0);
         content.CopyTo(buffer.AsSpan(prefix.Length));
-        return SHA256.HashData(buffer);
+        return SHA384.HashData(buffer);
     }
 }

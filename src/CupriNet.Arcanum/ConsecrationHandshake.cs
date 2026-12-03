@@ -163,7 +163,7 @@ public static class ConsecrationHandshake
         w.WriteBytes(responder.Span);
         w.WriteBytes(initiatorNonce);
         w.WriteBytes(responderNonce);
-        return suite.Hash.Sha256(w.ToArray());
+        return suite.Hash.Sha384(w.ToArray());
     }
 
     private static byte[] Tag(ICryptoSuite suite, byte[] concordKey, byte[] transcript, byte[] roleInfo)

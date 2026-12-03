@@ -94,4 +94,38 @@ public class ArcanumKeyTests
         // Correlation resistance: two channels never share a Glyph in the same epoch.
         Assert.NotEqual(Glyph.ForEpoch(a, epoch, suite), Glyph.ForEpoch(b, epoch, suite));
     }
+
+    [Fact]
+    public void TheSameNameAndSalt_UnderTheOtherHardener_IsADifferentChannel()
+    {
+        var suite = CryptoSuites.Secure();
+        Assert.True(Watchword.TryParse("lobby#AAAAAAAAAAAAAAAAAAAAAA", out var argon));
+        Assert.True(Watchword.TryParse("lobby#2.AAAAAAAAAAAAAAAAAAAAAA", out var pbkdf2));
+
+        var a = ArcanumKeys.Derive(argon, suite);
+        var b = ArcanumKeys.Derive(pbkdf2, suite);
+
+        // Different root keys, so a different place on the overlay and different secrets: two members who harden one
+        // Watchword differently would never meet, which is why the Watchword itself says which.
+        Assert.NotEqual(a.Ascendant, b.Ascendant);
+        Assert.NotEqual(a.ConcordKey, b.ConcordKey);
+        Assert.NotEqual(a.GlyphKey, b.GlyphKey);
+
+        // Each is stable.
+        Assert.Equal(b.Ascendant, ArcanumKeys.Derive(pbkdf2, suite).Ascendant);
+        Assert.Equal(b.ConcordKey, ArcanumKeys.Derive(pbkdf2, suite).ConcordKey);
+    }
+
+    [Fact]
+    public void ThePbkdf2Channel_IsDerivedAsSpecified()
+    {
+        var suite = CryptoSuites.Secure();
+        Assert.True(Watchword.TryParse("lobby#2.AAAAAAAAAAAAAAAAAAAAAA", out var watchword));
+
+        var root = System.Security.Cryptography.Rfc2898DeriveBytes.Pbkdf2(
+            "lobby"u8, new byte[16], 600_000, System.Security.Cryptography.HashAlgorithmName.SHA512, 32);
+        var concord = suite.Kdf.DeriveKey(root, [], "cuprinet/arcanum/concord/v1"u8, 32);
+
+        Assert.Equal(concord, ArcanumKeys.Derive(watchword, suite).ConcordKey);
+    }
 }

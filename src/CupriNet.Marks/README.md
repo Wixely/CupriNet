@@ -84,7 +84,7 @@ override can revive it). A new protocol point is a new `Component`.
 ## Signing a catalogue with our own crypto
 
 [`AlembicCatalogueSigning`](AlembicCatalogueSigning.cs) bridges CupriMark's `ICatalogueSigner` /
-`ICatalogueVerifier` to CupriNet's Alembic Ed25519 (the Seal), so a catalogue can be release-signed and
+`ICatalogueVerifier` to CupriNet's Alembic Seal, so a catalogue can be release-signed and
 verified without a second crypto implementation.
 
 ## Build note

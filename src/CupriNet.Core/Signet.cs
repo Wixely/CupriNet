@@ -4,7 +4,7 @@ using CupriNet.Alembic;
 namespace CupriNet.Core;
 
 /// <summary>
-/// A Shrine's self-authenticating identity: an Ed25519 Seal key pair distinct from the node's overlay Seal/Sigil,
+/// A Shrine's self-authenticating identity: a Seal key pair distinct from the node's overlay Seal/Sigil,
 /// so hosting a Shrine leaks no Layer-1 identity. Its public form — the <see cref="Address"/> (<c>cupri1…</c>) — is
 /// what a Pilgrim dials and pins during the Pilgrimage. "The address is the key": it is the bech32 fingerprint of
 /// the Signet's own Seal, proven by the handshake, not an entry in any registry.

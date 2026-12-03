@@ -14,19 +14,22 @@ public class LanDiscoveryTests
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
 
     [Fact]
-    public void Presence_Codec_RoundTrips_AndVerifies()
+    public void Presence_Codec_RoundTrips_InOneSmallDatagram()
     {
         var suite = CryptoSuites.Secure();
         var identity = NodeIdentity.Generate(suite);
-        var presence = LanPresenceSigner.Create(identity, Network, listenPort: 43820, suite, Now);
+        var presence = LanPresence.Create(identity.Sigil, Network, listenPort: 43820, Now);
 
-        var (decoded, _) = LanPresenceCodec.Decode(LanPresenceCodec.Encode(presence));
+        var datagram = LanPresenceCodec.Encode(presence);
+        Assert.True(datagram.Length < 128, $"{datagram.Length} bytes"); // one packet on any link; a signed one was kilobytes
+
+        var decoded = LanPresenceCodec.Decode(datagram);
+        Assert.Equal(3, decoded.Version);
         Assert.Equal(identity.Sigil, decoded.Sigil);
         Assert.Equal(43820, decoded.ListenPort);
         Assert.Equal(Network, decoded.Network);
 
-        Assert.True(LanPresenceSigner.Verify(decoded, suite));
-        Assert.False(LanPresenceSigner.Verify(decoded with { ListenPort = 1 }, suite));
+        Assert.Throws<CupriNet.Codex.CodexFormatException>(() => LanPresenceCodec.Decode(datagram.AsSpan(0, datagram.Length - 9)));
     }
 
     [Fact]

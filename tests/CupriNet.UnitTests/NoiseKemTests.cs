@@ -9,10 +9,14 @@ using Xunit;
 namespace CupriNet.UnitTests;
 
 /// <summary>
-/// The transport handshake, CupriNet_KEMNN_MLKEM1024_AESGCM_SHA512, and the primitives under it.
+/// The transport handshake, Noise_NNhfs_25519+MLKEM1024_AESGCM_SHA512, and the primitives under it.
 /// </summary>
 public class NoiseKemTests
 {
+    private const int X25519Key = 32;
+    private const int KemKey = 1568;    // an ML-KEM-1024 encapsulation key, and a ciphertext
+    private const int Tag = 16;
+
     [Fact]
     public void Handshake_Completes_AndDerivesSharedTransport()
     {
@@ -20,14 +24,14 @@ public class NoiseKemTests
         var initiator = new NoiseKemHandshakeState(suite, initiator: true);
         var responder = new NoiseKemHandshakeState(suite, initiator: false);
 
-        // -> e
+        // -> e, e1: an X25519 key and an ML-KEM-1024 encapsulation key
         var first = initiator.WriteMessage();
-        Assert.Equal(1568, first.Length);
+        Assert.Equal(X25519Key + KemKey, first.Length);
         Assert.Empty(responder.ReadMessage(first));
 
-        // <- ekem
+        // <- e, ee, ekem1: an X25519 key, the sealed KEM ciphertext, and the tag of the empty payload
         var second = responder.WriteMessage();
-        Assert.Equal(1568 + 16, second.Length);
+        Assert.Equal(X25519Key + KemKey + Tag + Tag, second.Length);
         Assert.Empty(initiator.ReadMessage(second));
 
         Assert.True(initiator.HandshakeComplete);
@@ -71,18 +75,20 @@ public class NoiseKemTests
         var responder = new NoiseKemHandshakeState(suite, initiator: false);
 
         var first = initiator.WriteMessage("in the clear"u8);
-        Assert.True(first.AsSpan(1568).SequenceEqual("in the clear"u8)); // no key yet
+        Assert.True(first.AsSpan(X25519Key + KemKey).SequenceEqual("in the clear"u8)); // no key yet
         Assert.Equal("in the clear", Encoding.UTF8.GetString(responder.ReadMessage(first)));
 
         var second = responder.WriteMessage("under the key"u8);
-        Assert.False(second.AsSpan(1568, 13).SequenceEqual("under the key"u8));
+        Assert.False(second.AsSpan(X25519Key + KemKey + Tag, 13).SequenceEqual("under the key"u8));
         Assert.Equal("under the key", Encoding.UTF8.GetString(initiator.ReadMessage(second)));
     }
 
     [Theory]
-    [InlineData(0)]     // the KEM ciphertext
+    [InlineData(0)]     // the X25519 key
+    [InlineData(40)]    // the KEM ciphertext
     [InlineData(1000)]
-    [InlineData(1570)]  // the tag
+    [InlineData(1605)]  // the ciphertext's tag
+    [InlineData(1620)]  // the payload's tag
     public void Handshake_TamperedSecondMessage_IsRejected(int index)
     {
         var suite = CryptoSuites.Secure();
@@ -105,10 +111,72 @@ public class NoiseKemTests
         var initiator = new NoiseKemHandshakeState(suite, initiator: true);
         var responder = new NoiseKemHandshakeState(suite, initiator: false);
 
-        initiator.WriteMessage();
-        responder.ReadMessage(suite.Kem.Generate().EncapsulationKey);
+        var first = initiator.WriteMessage();
+        responder.ReadMessage([.. first.AsSpan(0, X25519Key), .. suite.Kem.Generate().EncapsulationKey]);
 
         Assert.Throws<NoiseException>(() => initiator.ReadMessage(responder.WriteMessage()));
+    }
+
+    [Fact]
+    public void Handshake_AgreementKeySwappedOnTheWay_IsRejected()
+    {
+        // The same with the X25519 key: the two sides hash different keys and derive different secrets.
+        var suite = CryptoSuites.Secure();
+        var initiator = new NoiseKemHandshakeState(suite, initiator: true);
+        var responder = new NoiseKemHandshakeState(suite, initiator: false);
+
+        var first = initiator.WriteMessage();
+        responder.ReadMessage([.. suite.Agreement.Generate().PublicKey, .. first.AsSpan(X25519Key)]);
+
+        Assert.Throws<NoiseException>(() => initiator.ReadMessage(responder.WriteMessage()));
+    }
+
+    [Fact]
+    public void Handshake_BothSecretsGoIntoTheKeys()
+    {
+        // Fix every input, then change one side's X25519 key, then one side's KEM randomness. Each changes the
+        // session: neither exchange is decoration.
+        var suite = CryptoSuites.Secure();
+        var seed = Sequence(64, start: 0x00);
+        var a = suite.Agreement.Generate();
+        var b = suite.Agreement.Generate();
+        var other = suite.Agreement.Generate();
+
+        byte[] Hash((byte[], byte[]) responderKey, byte start)
+        {
+            var initiator = new NoiseKemHandshakeState(suite, true,
+                ephemeralFactory: () => (seed, suite.Kem.DeriveEncapsulationKey(seed)), agreementFactory: () => a);
+            var responder = new NoiseKemHandshakeState(suite, false,
+                encapsulate: key => Deterministic.Encapsulate(key, Sequence(32, start)), agreementFactory: () => responderKey);
+            responder.ReadMessage(initiator.WriteMessage());
+            initiator.ReadMessage(responder.WriteMessage());
+            var transport = initiator.Split();
+            return [.. transport.HandshakeHash, .. transport.Encrypt("x"u8)];
+        }
+
+        var baseline = Hash(b, 0x80);
+        Assert.Equal(baseline, Hash(b, 0x80));
+        Assert.NotEqual(baseline, Hash(other, 0x80));
+        Assert.NotEqual(baseline, Hash(b, 0x81));
+    }
+
+    [Fact]
+    public void Handshake_ALowOrderAgreementKey_IsRejected()
+    {
+        // An all-zero X25519 key gives an all-zero secret whatever the other side's key is. Accepting it would
+        // leave the session resting on ML-KEM alone while looking as if it rested on both.
+        var suite = CryptoSuites.Secure();
+        var initiator = new NoiseKemHandshakeState(suite, initiator: true);
+        var responder = new NoiseKemHandshakeState(suite, initiator: false);
+
+        var first = initiator.WriteMessage();
+        responder.ReadMessage([.. new byte[X25519Key], .. first.AsSpan(X25519Key)]);
+        Assert.Throws<NoiseException>(() => responder.WriteMessage());
+
+        var honest = new NoiseKemHandshakeState(suite, initiator: false);
+        honest.ReadMessage(first);
+        var second = honest.WriteMessage();
+        Assert.Throws<NoiseException>(() => initiator.ReadMessage([.. new byte[X25519Key], .. second.AsSpan(X25519Key)]));
     }
 
     [Fact]
@@ -128,9 +196,9 @@ public class NoiseKemTests
         var suite = CryptoSuites.Secure();
         var responder = new NoiseKemHandshakeState(suite, initiator: false);
 
-        var unreduced = new byte[1568];
+        var unreduced = new byte[KemKey];
         Array.Fill(unreduced, (byte)0xFF);
-        responder.ReadMessage(unreduced);
+        responder.ReadMessage([.. suite.Agreement.Generate().PublicKey, .. unreduced]);
 
         Assert.Throws<NoiseException>(() => responder.WriteMessage());
     }
@@ -140,13 +208,13 @@ public class NoiseKemTests
     {
         var suite = CryptoSuites.Secure();
 
-        // What a Noise_XX initiator sends first: 32 bytes.
-        var responder = new NoiseKemHandshakeState(suite, initiator: false);
-        Assert.Throws<NoiseException>(() => responder.ReadMessage(new byte[32]));
+        // What a Noise_XX initiator sends first: 32 bytes. And an ML-KEM key with no X25519 key before it.
+        Assert.Throws<NoiseException>(() => new NoiseKemHandshakeState(suite, initiator: false).ReadMessage(new byte[32]));
+        Assert.Throws<NoiseException>(() => new NoiseKemHandshakeState(suite, initiator: false).ReadMessage(new byte[KemKey]));
 
         var initiator = new NoiseKemHandshakeState(suite, initiator: true);
         initiator.WriteMessage();
-        Assert.Throws<NoiseException>(() => initiator.ReadMessage(new byte[96]));
+        Assert.Throws<NoiseException>(() => initiator.ReadMessage([.. suite.Agreement.Generate().PublicKey, .. new byte[64]]));
     }
 
     [Fact]
@@ -157,7 +225,7 @@ public class NoiseKemTests
         var responder = new NoiseKemHandshakeState(suite, initiator: false);
 
         Assert.Throws<NoiseException>(() => responder.WriteMessage());
-        Assert.Throws<NoiseException>(() => initiator.ReadMessage(new byte[1584]));
+        Assert.Throws<NoiseException>(() => initiator.ReadMessage(new byte[1632]));
         Assert.Throws<NoiseException>(() => initiator.Split());
 
         responder.ReadMessage(initiator.WriteMessage());
@@ -238,7 +306,7 @@ public class NoiseKemTests
             "522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662" +
             "76fc6ece0f4e1768cddf8853bb2d551b";
 
-        var aead = CryptoSuites.Secure().AesGcm;
+        var aead = CryptoSuites.Secure().Aead;
         Assert.Equal(expected, Hex(aead.Seal(key, nonce, plaintext, aad)));
         Assert.Equal(plaintext, aead.Open(key, nonce, Bytes(expected), aad));
     }
@@ -246,7 +314,7 @@ public class NoiseKemTests
     [Fact]
     public void AesGcm_AgreesWithThePlatformImplementation()
     {
-        var aead = CryptoSuites.Secure().AesGcm;
+        var aead = CryptoSuites.Secure().Aead;
         var key = RandomNumberGenerator.GetBytes(32);
         var nonce = RandomNumberGenerator.GetBytes(12);
         var aad = RandomNumberGenerator.GetBytes(64);
@@ -266,7 +334,7 @@ public class NoiseKemTests
     [Fact]
     public void AesGcm_RefusesTamperingAndOtherSizes()
     {
-        var aead = CryptoSuites.Secure().AesGcm;
+        var aead = CryptoSuites.Secure().Aead;
         var key = RandomNumberGenerator.GetBytes(32);
         var nonce = new byte[12];
         var sealedBytes = aead.Seal(key, nonce, "payload"u8, "ad"u8);
@@ -294,7 +362,7 @@ public class NoiseKemTests
         Assert.Equal(HKDF.DeriveKey(HashAlgorithmName.SHA512, ikm, 20, salt: null, info), kdf.DeriveKey(ikm, [], info, 20));
 
         // The SHA-256 one is unchanged.
-        Assert.Equal(HKDF.DeriveKey(HashAlgorithmName.SHA256, ikm, 80, salt, info), CryptoSuites.Secure().Kdf.DeriveKey(ikm, salt, info, 80));
+        Assert.Equal(HKDF.DeriveKey(HashAlgorithmName.SHA256, ikm, 80, salt, info), CryptoSuites.Secure().Kdf256.DeriveKey(ikm, salt, info, 80));
     }
 
     // --- Specification vector ------------------------------------------------------------------------------------
@@ -309,11 +377,15 @@ public class NoiseKemTests
         var suite = CryptoSuites.Secure();
         var seed = Sequence(64, start: 0x00);          // the initiator's ML-KEM seed, d ‖ z
         var randomness = Sequence(32, start: 0x80);    // the responder's encapsulation randomness, m
+        var initiatorAgreement = Sequence(32, start: 0x40);   // the two X25519 private keys
+        var responderAgreement = Sequence(32, start: 0xC0);
 
         var initiator = new NoiseKemHandshakeState(
-            suite, initiator: true, ephemeralFactory: () => (seed, suite.Kem.DeriveEncapsulationKey(seed)));
+            suite, initiator: true, ephemeralFactory: () => (seed, suite.Kem.DeriveEncapsulationKey(seed)),
+            agreementFactory: () => (initiatorAgreement, suite.Agreement.DerivePublicKey(initiatorAgreement)));
         var responder = new NoiseKemHandshakeState(
-            suite, initiator: false, encapsulate: key => Deterministic.Encapsulate(key, randomness));
+            suite, initiator: false, encapsulate: key => Deterministic.Encapsulate(key, randomness),
+            agreementFactory: () => (responderAgreement, suite.Agreement.DerivePublicKey(responderAgreement)));
 
         var first = initiator.WriteMessage();
         responder.ReadMessage(first);
@@ -333,6 +405,8 @@ public class NoiseKemTests
             {
                 ["protocol_name"] = NoiseKemHandshakeState.ProtocolName,
                 ["prologue"] = "",
+                ["initiator_x25519_private_key"] = Hex(initiatorAgreement),
+                ["responder_x25519_private_key"] = Hex(responderAgreement),
                 ["initiator_kem_seed"] = Hex(seed),
                 ["responder_encapsulation_randomness"] = Hex(randomness),
                 ["transport_plaintext"] = Hex(plaintext),

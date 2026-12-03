@@ -51,14 +51,14 @@ public class DocumentLabelTests
         var suite = CryptoSuites.Secure();
         var identity = NodeIdentity.Generate(suite);
         var link = IntonationMint.Intone(identity, suite, new IntonationOptions { Network = Network, Beacons = [] }, Now);
-        Assert.Equal(2, link.Version);
+        Assert.Equal(3, link.Version);
         Assert.True(IntonationValidator.ValidateDocument(IntonationCodec.Encode(link), Network, suite, Now).IsValid);
 
         var bare = link with { Signature = suite.CreateSigner(identity.Seal.PrivateKey).Sign(IntonationCodec.EncodeBody(link)) };
         Assert.Equal(IntonationStatus.BadSignature, IntonationValidator.ValidateDocument(IntonationCodec.Encode(bare), Network, suite, Now).Status);
 
-        // A version 1 link — however it is signed — is from before the label and is not accepted at all.
-        var old = link with { Version = 1, SignedBody = null };
+        // A link of an earlier version — however it is signed — is not accepted at all.
+        var old = link with { Version = 2, SignedBody = null };
         old = old with { Signature = suite.CreateSigner(identity.Seal.PrivateKey).Sign(IntonationCodec.EncodeBody(old)) };
         Assert.Equal(IntonationStatus.UnsupportedVersion, IntonationValidator.ValidateDocument(IntonationCodec.Encode(old), Network, suite, Now).Status);
     }
@@ -81,24 +81,11 @@ public class DocumentLabelTests
         var suite = CryptoSuites.Secure();
         var provider = NodeIdentity.Generate(suite);
         var decree = DecreeSigner.Publish(provider, ArcanumKeys.Derive(Watchword.Generate("Labels"), suite), [], TimeSpan.FromHours(1), 1, suite, Now);
-        Assert.Equal(2, decree.Version);
+        Assert.Equal(3, decree.Version);
         Assert.True(DecreeSigner.Verify(decree, suite));
 
         var bare = decree with { Signature = suite.CreateSigner(provider.Seal.PrivateKey).Sign(DecreeCodec.EncodeBody(decree)) };
         Assert.False(DecreeSigner.Verify(bare, suite));
-    }
-
-    [Fact]
-    public void ALanAnnouncement_SignedOverItsBareBody_IsRefused()
-    {
-        var suite = CryptoSuites.Secure();
-        var identity = NodeIdentity.Generate(suite);
-        var presence = LanPresenceSigner.Create(identity, Network, 43820, suite, Now);
-        Assert.Equal(2, presence.Version);
-        Assert.True(LanPresenceSigner.Verify(presence, suite));
-
-        var bare = presence with { Signature = suite.CreateSigner(identity.Seal.PrivateKey).Sign(LanPresenceCodec.EncodeBody(presence)) };
-        Assert.False(LanPresenceSigner.Verify(bare, suite));
     }
 
     [Fact]

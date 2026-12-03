@@ -132,7 +132,7 @@ public sealed record CupriNodeOptions
     public int OverlayGossipFanout { get; init; } = 3;
 
     /// <summary>How many peer records to pull from each gossiped node.</summary>
-    public int OverlayGossipSampleSize { get; init; } = 16;
+    public int OverlayGossipSampleSize { get; init; } = 8;
 
     /// <summary>
     /// Power/connectivity profile. Gates battery- and data-costly behaviour: hot fuzz (holding long-lived
@@ -203,15 +203,10 @@ public sealed record CupriNodeOptions
     public int EffigyGroupSize { get; init; }
 
     /// <summary>
-    /// Which Conjunction handshakes this node runs. By default (<see cref="Marks.ConjunctionPolicy.Bridged"/>) it
-    /// speaks both v3 (ML-KEM-1024) and v2 (Noise_XX over X25519), and uses v3 with every peer that speaks it.
-    /// <see cref="Marks.ConjunctionPolicy.PostQuantumOnly"/> refuses a peer limited to v2, in both directions; a
-    /// peer that speaks both still connects. <see cref="Marks.ConjunctionPolicy.BridgedUntil"/> does the first until
-    /// a date and the second after it.
+    /// Upper bound (bytes) on the text a single Effigy cover message stands in for; sizes are drawn skewed-small
+    /// below it. The frame sent is that plus what a real message carries around its text: its author's key and
+    /// signature, and the Veil's overhead.
     /// </summary>
-    public Marks.ConjunctionPolicy ConjunctionPolicy { get; init; } = Marks.ConjunctionPolicy.Bridged;
-
-    /// <summary>Upper bound (bytes) on a single Effigy cover message; sizes are drawn skewed-small below it.</summary>
     public int EffigyMaxMessageBytes { get; init; } = 512;
 
     /// <summary>

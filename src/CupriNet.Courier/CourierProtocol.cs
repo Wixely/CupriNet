@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using CupriNet.Alembic;
 using CupriNet.Codex;
 using CupriNet.Marks;
 
@@ -19,7 +20,7 @@ internal static class CourierProtocol
     public const int MaxFrameBytes = CourierDescription.MaxEncodedBytes + 256;
 
     public static byte[] Handle(ReadOnlySpan<byte> key)
-        => SHA256.HashData(Subject("cuprinet/courier/handle/v1", key));
+        => CupriNet.Abstractions.ShortDigest.Of(Subject("cuprinet/courier/handle/v1", key));
 
     public static byte[] ReservationSubject(ReadOnlySpan<byte> handshakeHash, ReadOnlySpan<byte> handle)
         => Subject("cuprinet/courier/reserve/v1", handshakeHash, handle);
@@ -30,7 +31,7 @@ internal static class CourierProtocol
 
     public static byte[] RequestSubject(ReadOnlySpan<byte> handshakeHash, ReadOnlySpan<byte> handle,
         CourierDescription description)
-        => Subject("cuprinet/courier/request/v1", handshakeHash, handle, SHA256.HashData(description.Encode()));
+        => Subject("cuprinet/courier/request/v1", handshakeHash, handle, SHA384.HashData(description.Encode()));
 
     private static byte[] Subject(string domain, ReadOnlySpan<byte> a, ReadOnlySpan<byte> b = default,
         ReadOnlySpan<byte> c = default)
@@ -86,7 +87,7 @@ internal static class CourierProtocol
         var frame = verb switch
         {
             CourierVerb.Hello => new(verb, Difficulty: r.ReadByte()),
-            CourierVerb.Reserve => new(verb, Handle: Fixed(ref r, HandleSize), Key: Fixed(ref r, 32), Signature: Fixed(ref r, 64), Tribute: Bounded(ref r, 64)),
+            CourierVerb.Reserve => new(verb, Handle: Fixed(ref r, HandleSize), Key: Bounded(ref r, SealLimits.MaxPublicKeyBytes), Signature: Bounded(ref r, SealLimits.MaxSignatureBytes), Tribute: Bounded(ref r, 64)),
             CourierVerb.Reserved => new(verb, Status: Status(ref r)),
             CourierVerb.Request => new(verb, Handle: Fixed(ref r, HandleSize), Description: CourierDescription.Decode(r.ReadBytes()), Tribute: Bounded(ref r, 64)),
             CourierVerb.Notify => new(verb, Attempt: Fixed(ref r, AttemptSize), Description: CourierDescription.Decode(r.ReadBytes())),

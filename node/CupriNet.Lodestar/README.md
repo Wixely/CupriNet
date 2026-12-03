@@ -49,8 +49,6 @@ Settings bind from `appsettings.json` (the `Lodestar` section), then environment
 | `EnableFerryman` | `CUPRINET_LODESTAR_EnableFerryman` | `true` | Act as a **Ferryman** relay: broker hole punches between NAT'd peers (signaling only, never channel content). On by default — a reachable node is the ideal relay. No effect in onion‑only mode. |
 | `EnableWebRtc` | `CUPRINET_LODESTAR_EnableWebRtc` | `true` | Accept **browser WebRTC** clients: bind a UDP endpoint (ICE‑lite / DTLS / SCTP) and advertise it in the link, so a browser can open a DataChannel to this node with no signalling server and reach the overlay through it. **On by default** — a keep‑alive node is the natural browser entry point; set `false` to opt out. Clearnet only (ignored in onion‑only mode); best‑effort (a busy UDP port never stops the node). Forward the UDP port for off‑box reach. Many browsers share the one UDP socket. |
 | `WebRtcPort` | `CUPRINET_LODESTAR_WebRtcPort` | `ListenPort` | UDP port for the WebRTC endpoint (distinct from the TCP listener on the same number). Set a stable, reachable port for a public node; `0` = OS‑assigned. |
-| `RequirePostQuantum` | `CUPRINET_LODESTAR_RequirePostQuantum` | `false` | Refuse peers that speak only the classical handshake (Conjunction v2). By default the node speaks both and uses the post-quantum one (v3, ML-KEM-1024) with every peer that can. Turning this on cuts off older clients. |
-| `ClassicalHandshakeUntil` | `CUPRINET_LODESTAR_ClassicalHandshakeUntil` | *(none)* | A date and time (ISO 8601) after which the node stops accepting the classical handshake, as if `RequirePostQuantum` had been turned on then. |
 | `EnablePortMapping` | `CUPRINET_LODESTAR_EnablePortMapping` | `false` | Ask the gateway (NAT‑PMP) to forward the port. |
 | `EnableLanDiscovery` | `CUPRINET_LODESTAR_EnableLanDiscovery` | `false` | Announce/discover peers on the LAN. |
 | `EnableCoverTraffic` | `CUPRINET_LODESTAR_EnableCoverTraffic` | `false` | Run anonymity cover traffic (extra bandwidth). |
@@ -171,7 +169,9 @@ With `EnableWeb=true` (and the web port published, e.g. `-p 8080:8080`) the node
 `http://<host>:8080/` showing its current connection link and a QR code. The browser auto-refreshes them by polling
 a tiny JSON endpoint — no manual reload, no client-side libraries — and the link is **cached** (regenerated at most
 once per `WebRefreshSeconds`, not on every request). It is **HTTP only** by design; terminate TLS with a reverse
-proxy (nginx/Caddy/Traefik) if you want HTTPS. The QR is rendered server-side (pure-managed, no native deps).
+proxy (nginx/Caddy/Traefik) if you want HTTPS. The QR is rendered server-side (pure-managed, no native deps). It
+holds the node's short link (a Summons: its fingerprint and addresses), because the signed link shown as text is
+several kilobytes and does not fit a QR code. Either one connects to this node.
 
 Set `WebDebug=true` to add a **debug panel** that breaks down exactly what fields go into the minted Intonation
 (version, concordium, Sigil/Seal key, fingerprint, beacons, litany, timestamps, nonce, petition presence, moniker).

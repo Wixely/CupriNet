@@ -17,12 +17,12 @@ public static class ReliquaryBuilder
         if (chunkSize <= 0 || chunkSize > limits.MaxChunkSize)
             throw new ReliquaryException($"Chunk size {chunkSize} is out of range (1..{limits.MaxChunkSize}).");
 
-        var fullHash = suite.Hash.Sha256(content);
+        var fullHash = CupriNet.Abstractions.ShortDigest.Of(content);
         var chunkHashes = new List<byte[]>();
         for (var offset = 0; offset < content.Length; offset += chunkSize)
         {
             var end = Math.Min(offset + chunkSize, content.Length);
-            chunkHashes.Add(suite.Hash.Sha256(content[offset..end]));
+            chunkHashes.Add(CupriNet.Abstractions.ShortDigest.Of(content[offset..end]));
         }
 
         return new ReliquaryFile

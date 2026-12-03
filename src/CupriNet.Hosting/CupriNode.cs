@@ -185,8 +185,8 @@ public sealed partial class CupriNode : IAsyncDisposable
     public Intonation Intone(TimeSpan lifetime, DateTimeOffset now, LinkTransports transports, byte[]? petition = null)
         => Intone(lifetime, now, transports, petition, shrineOverride: null);
 
-    private Intonation Intone(
-        TimeSpan lifetime, DateTimeOffset now, LinkTransports transports, byte[]? petition, Sigil? shrineOverride)
+    /// <summary>The addresses a link to this node carries, for the transports asked for.</summary>
+    private List<Beacon> LinkBeacons(LinkTransports transports)
     {
         List<Beacon> beacons;
         if (_options.Mode == ReachabilityMode.TorOnly)
@@ -205,12 +205,28 @@ public sealed partial class CupriNode : IAsyncDisposable
         }
 
         // Restrict to the requested transport class (a dual-stack node can hand out clearnet-only / onion-only links).
-        beacons = transports switch
+        return transports switch
         {
             LinkTransports.ClearnetOnly => beacons.Where(b => b.Kind != EndpointKind.Onion).ToList(),
             LinkTransports.OnionOnly => beacons.Where(b => b.Kind == EndpointKind.Onion).ToList(),
             _ => beacons,
         };
+    }
+
+    /// <summary>
+    /// A short link to this node: its Sigil and addresses, small enough for a QR code. See <see cref="Summons"/>
+    /// for what it leaves out against <see cref="Intone(TimeSpan, DateTimeOffset, byte[])"/>.
+    /// </summary>
+    public Summons Summon(LinkTransports transports = LinkTransports.All)
+        => new() { Network = Network, Sigil = Identity.Sigil, Beacons = LinkBeacons(transports).Take(Summons.MaxBeacons).ToList() };
+
+    /// <summary>Renders <see cref="Summon"/> as its <c>cuprinet://summon/…</c> URL.</summary>
+    public string SummonUri(LinkTransports transports = LinkTransports.All) => Summon(transports).ToUri();
+
+    private Intonation Intone(
+        TimeSpan lifetime, DateTimeOffset now, LinkTransports transports, byte[]? petition, Sigil? shrineOverride)
+    {
+        var beacons = LinkBeacons(transports);
 
         var litany = Constellation.Sample(IntonationCodec.MaxLitany).Select(r => r.Sigil).ToList();
 
@@ -305,11 +321,29 @@ public sealed partial class CupriNode : IAsyncDisposable
         if (!validation.IsValid)
             throw new CupriNodeException($"Intonation is not usable: {validation.Status}.");
 
+        return await DialAndConjoinAsync(intonation.Beacons, intonation.InviterSigil, now, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Follows a <see cref="Summons"/>: dials one of its addresses and completes the Conjunction pairing, pinned to
+    /// the Sigil it names. Nothing in a Summons is signed; the pin is the whole of its authentication.
+    /// </summary>
+    public async Task<PairedPeer> ConjoinAsync(Summons summons, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(summons);
+        if (summons.Network != Network)
+            throw new CupriNodeException("This link is for a different network (Concordium).");
+        return await DialAndConjoinAsync(summons.Beacons, summons.Sigil, now, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<PairedPeer> DialAndConjoinAsync(
+        IReadOnlyList<Beacon> beacons, Sigil expected, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         var torOnly = _options.Mode == ReachabilityMode.TorOnly;
         // Tor-only never dials clearnet — a direct connection would expose this identity's IP. Otherwise, keep only
         // the beacons the subnet policy permits.
-        var clearnet = torOnly ? [] : DialableInPriorityOrder(intonation.Beacons).Where(IsBeaconAllowed).ToList(); // Host/Mapped/Manual
-        var onion = intonation.Beacons.FirstOrDefault(b => b.Kind == EndpointKind.Onion);
+        var clearnet = torOnly ? [] : DialableInPriorityOrder(beacons).Where(IsBeaconAllowed).ToList(); // Host/Mapped/Manual
+        var onion = beacons.FirstOrDefault(b => b.Kind == EndpointKind.Onion);
 
         // Refuse a clearnet-only invitation up front in Tor-only mode, with a clear reason.
         if (torOnly && onion is null)
@@ -325,14 +359,14 @@ public sealed partial class CupriNode : IAsyncDisposable
             IVessel vessel;
             try { vessel = await DialTcpAsync(beacon, cancellationToken).ConfigureAwait(false); }
             catch (Exception ex) { last = ex; continue; } // candidate unreachable — try the next
-            try { return await ConjoinOverVesselAsync(vessel, intonation.InviterSigil, now, cancellationToken).ConfigureAwait(false); }
+            try { return await ConjoinOverVesselAsync(vessel, expected, now, cancellationToken).ConfigureAwait(false); }
             catch (Exception ex) { last = ex; } // the seam disposed the vessel; try the next candidate
         }
 
         // Tor path, if this node has an onion transport and the invitation offers an onion address.
         if (onion is not null && _onion is not null)
         {
-            try { return await ConjoinViaOnionAsync(onion.Host, intonation.InviterSigil, now, cancellationToken).ConfigureAwait(false); }
+            try { return await ConjoinViaOnionAsync(onion.Host, expected, now, cancellationToken).ConfigureAwait(false); }
             catch (Exception ex) { last = ex; }
         }
 
@@ -398,7 +432,7 @@ public sealed partial class CupriNode : IAsyncDisposable
             if (_options.EnableToll)
                 await Toll.SolveAsync(vessel, timed.Token).ConfigureAwait(false);
             var conjunction = await NoiseConjunction.InitiateAsync(
-                vessel, Identity, Network, Suite, expectedPeer: expectedPeer, cancellationToken: timed.Token, policy: _options.ConjunctionPolicy).ConfigureAwait(false);
+                vessel, Identity, Network, Suite, expectedPeer: expectedPeer, cancellationToken: timed.Token).ConfigureAwait(false);
             await DeclareSessionKindAsync(conjunction.Vessel, OverlayControl.KindChannel, timed.Token).ConfigureAwait(false);
             await LearnReflexiveAsync(conjunction.Vessel, conjunction.PeerSigil, initiator: true, cancellationToken).ConfigureAwait(false);
             // We reached this peer through an invitation/known-peer relationship, so anchor it.
@@ -437,7 +471,7 @@ public sealed partial class CupriNode : IAsyncDisposable
             using var timed = LinkedHandshakeToken(cancellationToken);
             if (_options.EnableToll)
                 await Toll.IssueAndVerifyAsync(vessel, _tollSecret, vessel.RemoteEndPoint, DateTimeOffset.UtcNow, timed.Token).ConfigureAwait(false);
-            var conjunction = await NoiseConjunction.AcceptAsync(vessel, Identity, Network, Suite, timed.Token, policy: _options.ConjunctionPolicy).ConfigureAwait(false);
+            var conjunction = await NoiseConjunction.AcceptAsync(vessel, Identity, Network, Suite, timed.Token).ConfigureAwait(false);
             var kind = await ReadSessionKindAsync(conjunction.Vessel, timed.Token).ConfigureAwait(false);
             if (courier && kind == OverlayControl.KindCourier)
             {
@@ -554,7 +588,7 @@ public sealed partial class CupriNode : IAsyncDisposable
             // Issue and verify the pre-handshake Toll before allocating any Noise state (anti-exhaustion).
             if (_options.EnableToll)
                 await Toll.IssueAndVerifyAsync(vessel, _tollSecret, vessel.RemoteEndPoint, DateTimeOffset.UtcNow, timed.Token).ConfigureAwait(false);
-            conjunction = await NoiseConjunction.AcceptAsync(vessel, Identity, Network, Suite, timed.Token, policy: _options.ConjunctionPolicy).ConfigureAwait(false);
+            conjunction = await NoiseConjunction.AcceptAsync(vessel, Identity, Network, Suite, timed.Token).ConfigureAwait(false);
             kind = await ReadSessionKindAsync(conjunction.Vessel, timed.Token).ConfigureAwait(false);
         }
         catch
@@ -748,7 +782,7 @@ public sealed partial class CupriNode : IAsyncDisposable
         w.WriteString(asInitiator ? "initiator" : "responder");
         w.WriteBytes(channelId);
         w.WriteBytes(sessionKey);
-        return Suite.Hash.Sha256(w.ToArray());
+        return Suite.Hash.Sha384(w.ToArray());
     }
 
     private byte[] BuildAdmissionClaim(RiteIdentity persona, ChannelDescriptor descriptor, Investiture? myInvestiture, byte[] commitment)
@@ -777,7 +811,7 @@ public sealed partial class CupriNode : IAsyncDisposable
     {
         var r = new Codex.CodexReader(claim);
         var personaPublicKey = r.ReadBytes().ToArray();
-        if (personaPublicKey.Length is 0 or > 64)
+        if (personaPublicKey.Length is 0 or > SealLimits.MaxPublicKeyBytes)
             throw new CupriNodeException("Malformed admission claim.");
         var tag = r.ReadByte();
         Investiture? investiture = tag switch

@@ -75,8 +75,8 @@ public sealed record OwnershipState(byte[] CurrentOwnerPublicKey, ulong Reign);
 /// <summary>Serialization, signing, verification, and chain resolution for Arcanum ownership.</summary>
 public static class Ownership
 {
-    public const byte DescriptorVersion = 2;
-    public const byte InvestitureVersion = 2;
+    public const byte DescriptorVersion = 3;
+    public const byte InvestitureVersion = 3;
 
     /// <summary>The ChannelId for a channel is its Ascendant.</summary>
     public static byte[] ChannelId(ArcanumKeys keys)
@@ -168,14 +168,14 @@ public static class Ownership
         if (channelId.Length is 0 or > 64)
             throw new OwnershipException("Invalid channel id length.");
         var member = r.ReadBytes().ToArray();
-        if (member.Length is 0 or > 64)
+        if (member.Length is 0 or > SealLimits.MaxPublicKeyBytes)
             throw new OwnershipException("Invalid member Seal public key length.");
         var roles = (ArcanumRole)r.ReadUInt32();
         var notBefore = (long)r.ReadUInt64();
         var notAfter = (long)r.ReadUInt64();
         var serial = r.ReadUInt64();
         var issuer = r.ReadBytes().ToArray();
-        if (issuer.Length is 0 or > 64)
+        if (issuer.Length is 0 or > SealLimits.MaxPublicKeyBytes)
             throw new OwnershipException("Invalid issuer public key length.");
         var signature = r.ReadBytes().ToArray();
         return new Investiture
@@ -282,9 +282,9 @@ public static class Ownership
         return draft with { Signature = signature };
     }
 
-    public static byte[] HashOf(ChannelDescriptor d, ICryptoSuite suite) => suite.Hash.Sha256(DescriptorBody(d));
+    public static byte[] HashOf(ChannelDescriptor d, ICryptoSuite suite) => suite.Hash.Sha384(DescriptorBody(d));
 
-    public static byte[] HashOf(AscensionLink link, ICryptoSuite suite) => suite.Hash.Sha256(AscensionBody(link));
+    public static byte[] HashOf(AscensionLink link, ICryptoSuite suite) => suite.Hash.Sha384(AscensionBody(link));
 
     /// <summary>
     /// Validates a linear ownership chain and returns its head. Throws on a broken hash link, a

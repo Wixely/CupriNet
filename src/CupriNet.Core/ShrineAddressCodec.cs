@@ -6,7 +6,7 @@ namespace CupriNet.Core;
 
 /// <summary>
 /// Canonical serialization for the optional Shrine-address block embedded in an <see cref="Intonation"/> body: the
-/// <b>Signet</b> (32-byte mark) of an L2 site the node hosts, so discovering a node also discovers what it serves.
+/// <b>Signet</b> (48-byte mark) of an L2 site the node hosts, so discovering a node also discovers what it serves.
 ///
 /// <para><b>Opt-in by design.</b> Publishing it inside the node's signed link ties the Shrine to that node's overlay
 /// Sigil, defeating the identity separation a Signet otherwise gives (see <c>design/shrines.md</c>). It is right for

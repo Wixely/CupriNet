@@ -113,11 +113,13 @@ public class CourierPeerTests
         await using var guest = await CourierPeerSession.JoinAsync(new DataChannelVessel(b), NodeIdentity.Generate(suite), invite, Network, offer, answer, suite, ct);
         await using var accepted = await accepting;
         Assert.Equal(host.Sigil, guest.PeerSigil);
-        Assert.Equal(65536 - 1024, guest.Conduits.MaxPayloadBytes);
+        Assert.Equal(65536 - CourierPeerSession.FramingReserve, guest.Conduits.MaxPayloadBytes);
         Assert.Equal(guest.Conduits.MaxPayloadBytes, accepted.Conduits.MaxPayloadBytes);
         var payload = RandomNumberGenerator.GetBytes(guest.Conduits.MaxPayloadBytes);
         await guest.Conduits.SendAsync(new() { ProtocolId = 1, SchemaVersion = 1, Flags = 0, Payload = payload }, ct);
         Assert.Equal(payload, (await accepted.Conduits.ReceiveAsync(ct))!.Payload);
+        // The largest payload, signed and sealed, still fits the smaller side's message ceiling.
+        Assert.True(b.LastMessageBytes <= 65536, $"{b.LastMessageBytes} bytes on the wire");
         await Assert.ThrowsAsync<CodexFormatException>(() => guest.Conduits.SendAsync(new()
         {
             ProtocolId = 1,

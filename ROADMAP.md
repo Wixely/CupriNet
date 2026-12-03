@@ -12,8 +12,8 @@ The two-layer stack is real, wired end-to-end, and covered by the test suite (**
 
 - **Transport (Vessel).** Managed TCP with length-prefixed framing and logical stream multiplexing; a
   reliable-UDP transport for NAT paths. No native deps, no OS TLS, no QUIC.
-- **Handshake (Conjunction).** An ephemeral ML-KEM-1024 exchange (AES-256-GCM, SHA-512), or Noise_XX with a peer
-  that has only that, + Ed25519 identity binding over the handshake hash; a stateless pre-handshake cookie (Toll); bounded, off-loop handshakes (slow-loris resistant).
+- **Handshake (Conjunction).** An ephemeral ML-KEM-1024 and X25519 key exchange (AES-256-GCM, SHA-512) + an identity binding,
+  signed by the Seal, over the handshake hash; a stateless pre-handshake cookie (Toll); bounded, off-loop handshakes (slow-loris resistant).
 - **Overlay (L1, Concordance).** Bucketed peer table, sampled gossip, iterative discovery/referrals,
   PoW-priced channel advertisements (Tribute), local reputation, subnet allow/deny policy.
 - **Channels (L2, Arcanum).** `Name#Salt` Watchword → Argon2id → HKDF subkeys; the Consecration key-
@@ -55,8 +55,9 @@ The two-layer stack is real, wired end-to-end, and covered by the test suite (**
 - **Monikers.** Optional self-asserted node label (a human-readable name a node claims for itself, carried
   **unverified** in its signed link + peer record with length/content Wards); trust always rests on the fingerprint,
   never the name — validating a Moniker is the consuming client's job (fingerprint pinning, allow-list, side channel).
-- **Crypto (Alembic).** Swappable seam over BouncyCastle (Ed25519 / ML-KEM-1024 / X25519 / AES-256-GCM / ChaCha20-Poly1305 / Argon2id
-  / HKDF / SHA-2); a gated insecure dev suite (Simulacrum) for parity testing.
+- **Crypto (Alembic).** Swappable seam over BouncyCastle: a CNSA 2.0 suite with a classical algorithm beside each public-key
+  one (ML-KEM-1024 with X25519 / a Seal of ML-DSA-87 with Ed25519 / AES-256-GCM / HKDF and SHA-384), with Argon2id or PBKDF2 for a Watchword. See
+  [design/post-quantum.md](design/post-quantum.md); a gated insecure dev suite (Simulacrum) for parity testing.
 - **Privacy / cover.** Private-address stripping from links & gossip, overlay gossip fuzzing, hot fuzz,
   decoy channel sessions (effigies), fake groups (pageants).
 - **Tor.** Onion transport via [CupriTor](https://github.com/Wixely/CupriTor) (managed, no native daemon)
@@ -111,9 +112,9 @@ The two-layer stack is real, wired end-to-end, and covered by the test suite (**
   a *throwaway* Seal and signs a binding with it. Nothing durable is revealed, but a key is still sent. A binding
   that only the Shrine signs would remove it, which is the cleaner statement of "the Shrine learns nothing about
   who visited". **Not a prerequisite for anything.**
-- **Post-quantum Seal and symmetric layer.** The handshake is ML-KEM-1024 already, alongside the classical one.
-  Next: ML-DSA-87 for the Seal,
-  and AES-256-GCM / SHA-384 above the transport. See [design/post-quantum.md](design/post-quantum.md).
+- **A browser suite for AES-GCM.** The managed AES a browser falls back to is not constant-time. A browser
+  client needs an AEAD over WebCrypto, or a constant-time managed one. See
+  [design/post-quantum.md](design/post-quantum.md).
 - **IPv6 direct** paths and pluggable rendezvous.
 - **A mobile sample** exercising suspend/reconnect against the retry layer.
 

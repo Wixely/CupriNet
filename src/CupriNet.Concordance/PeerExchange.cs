@@ -20,7 +20,7 @@ public static class PeerExchange
     public const ushort DefaultStream = 1;
 
     /// <summary>Hard cap on records offered or accepted in a single exchange.</summary>
-    public const int MaxRecordsPerExchange = 32;
+    public const int MaxRecordsPerExchange = 8;
 
     private enum MessageType : byte
     {

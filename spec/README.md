@@ -24,9 +24,9 @@ section where it helps; this set states only *what* goes on the wire and what a 
 | 1 | [01-encoding.md](01-encoding.md) | Codex: integers, lengths, strings, byte arrays, frame codec | Draft |
 | 2 | [02-cryptography.md](02-cryptography.md) | Alembic: primitives, sizes, domain separation | Draft |
 | 3 | [03-transport.md](03-transport.md) | Vessel: TCP framing, stream multiplexing, reliable UDP, DataChannel | Draft |
-| 4 | [04-conjunction.md](04-conjunction.md) | Toll cookie, transport handshake (ML-KEM or Noise_XX), identity binding, first contact | Draft |
+| 4 | [04-conjunction.md](04-conjunction.md) | Toll cookie, transport handshake (ML-KEM-1024 with X25519), identity binding, first contact | Draft |
 | 5 | [05-versioning.md](05-versioning.md) | CupriMark version negotiation and lifecycle | Draft |
-| 6 | [06-identity-and-documents.md](06-identity-and-documents.md) | Sigil, signed documents, Intonation links | Draft |
+| 6 | [06-identity-and-documents.md](06-identity-and-documents.md) | Sigil, signed documents, Intonation links, Summons | Draft |
 | 7 | [07-overlay.md](07-overlay.md) | Concordance (L1): peer table, gossip, discovery, advertisements, Tribute | Draft |
 | 8 | [08-channels.md](08-channels.md) | Arcanum (L2): Watchword, key schedule, Consecration, ownership | Draft |
 | 9 | [09-rites.md](09-rites.md) | Veil, Epistle, Vigil, Conduit, Reliquary | Draft |
@@ -75,10 +75,12 @@ The reference implementation uses a ceremonial vocabulary. This specification us
 | **Codex** | the binary encoding primitives used by every structure |
 | **Alembic** | the cryptographic primitive suite (an abstraction seam over concrete algorithms) |
 | **Toll** | stateless pre-handshake anti-DoS cookie |
-| **Conjunction** | first-contact handshake: an ML-KEM-1024 exchange (or Noise_XX with an older peer) plus Ed25519 identity binding |
+| **Conjunction** | first-contact handshake: an ML-KEM-1024 and X25519 key exchange plus identity binding |
 | **CupriMark** | per-component version negotiation and retirement |
-| **Sigil** | a node's long-term pseudonymous identity key on the overlay |
-| **Intonation** | a signed, expiring bootstrap document (`cuprinet://intone/…` link / QR code) |
+| **Seal** | a long-term signing key: a composite of an Ed25519 key and an ML-DSA-87 key |
+| **Sigil** | a node's long-term pseudonymous identity on the overlay: the SHA-384 of its Seal public key |
+| **Intonation** | a signed, expiring bootstrap document (`cuprinet://intone/…` link) |
+| **Summons** | a short, unsigned link naming a node and its addresses (`cuprinet://summon/…`); what a QR code carries ([06](06-identity-and-documents.md)) |
 | **Concordance** | Layer 1: the shared pseudonymous overlay. Routes metadata only; never forwards application traffic |
 | **Tribute** | proof-of-work price attached to a channel advertisement |
 | **Lodestar** | a well-known, always-on public overlay node (a deployment role, not a protocol role) |

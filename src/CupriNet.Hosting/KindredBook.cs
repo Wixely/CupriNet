@@ -119,6 +119,9 @@ public sealed class KindredBook
                 for (var p = 0UL; p < peerCount; p++)
                 {
                     var peer = KnownPeerCodec.Decode(r.ReadBytes());
+                    // A contact remembered under an Ed25519 key alone names an identity nobody answers to any more.
+                    if (peer.SealPublicKey.Length < Alembic.SealLimits.MaxPublicKeyBytes)
+                        continue;
                     peers[Convert.ToHexStringLower(peer.Sigil.Span)] = peer;
                 }
                 _byChannel[channel] = peers;

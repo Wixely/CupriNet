@@ -4,13 +4,31 @@ namespace CupriNet.Alembic;
 
 /// <summary>
 /// SHA-2 hashing via the .NET BCL. Hashing is not a secrecy boundary, so this real implementation is
-/// used even by the insecure Simulacrum — a Sigil must be a genuine SHA-256 from day one.
+/// used even by the insecure Simulacrum — a Sigil must be a genuine SHA-384 from day one.
 /// </summary>
 public sealed class BclHashProvider : IHashProvider
 {
     public byte[] Sha256(ReadOnlySpan<byte> data) => SHA256.HashData(data);
 
+    public byte[] Sha384(ReadOnlySpan<byte> data) => SHA384.HashData(data);
+
     public byte[] Sha512(ReadOnlySpan<byte> data) => SHA512.HashData(data);
+}
+
+/// <summary>
+/// PBKDF2-HMAC-SHA-512 (SP 800-132, RFC 8018). The iteration count is fixed by the protocol: changing it derives a
+/// different channel from the same Watchword.
+/// </summary>
+public sealed class Pbkdf2Hardener(int iterations = Pbkdf2Hardener.ProtocolIterations) : IPasswordHardener
+{
+    /// <summary>The count a channel's keys are derived with.</summary>
+    public const int ProtocolIterations = 600_000;
+
+    public byte[] Harden(ReadOnlySpan<byte> password, ReadOnlySpan<byte> salt, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
+        return Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA512, length);
+    }
 }
 
 /// <summary>

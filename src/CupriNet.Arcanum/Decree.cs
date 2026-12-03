@@ -38,7 +38,7 @@ public sealed record Decree
 /// <summary>Canonical serialization for <see cref="Decree"/> (signed body + signature envelope).</summary>
 public static class DecreeCodec
 {
-    public const byte CurrentVersion = 2;
+    public const byte CurrentVersion = 3;
     public const int MaxEndpoints = 8;
 
     public static byte[] EncodeBody(Decree decree)
@@ -95,7 +95,7 @@ public static class DecreeCodec
         if (glyph.Length is 0 or > 64)
             throw new CodexFormatException("Invalid Glyph length.");
         var providerKey = r.ReadBytes().ToArray();
-        if (providerKey.Length is 0 or > 64)
+        if (providerKey.Length is 0 or > SealLimits.MaxPublicKeyBytes)
             throw new CodexFormatException("Invalid provider Seal public key length.");
         var endpoints = BeaconCodec.Read(ref r, MaxEndpoints);
         var expiresAt = (long)r.ReadUInt64();

@@ -112,7 +112,7 @@ public static class PeerRecordCodec
     {
         var r = new CodexReader(body);
         var sealKey = r.ReadBytes().ToArray();
-        if (sealKey.Length is 0 or > 64)
+        if (sealKey.Length is 0 or > SealLimits.MaxPublicKeyBytes)
             throw new CodexFormatException("Invalid Seal public key length.");
         var endpoints = BeaconCodec.Read(ref r, MaxEndpoints);
         var sequence = r.ReadUInt64();

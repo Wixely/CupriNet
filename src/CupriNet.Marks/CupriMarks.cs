@@ -60,10 +60,16 @@ public static class CupriMarks
     /// <summary>The Ferryman (brokered hole-punch signalling between a relay and two NAT'd peers) message component.</summary>
     public const string Ferryman = "ferryman";
 
+    /// <summary>How a Watchword is hardened into its channel's root key. The ordinal is written in the Watchword.</summary>
+    public const string Watchword = "watchword";
+
     /// <summary>Bounded browser-to-browser WebRTC coordination, carried only on L1.</summary>
     public const string Courier = "courier";
     public const string CourierLinks = "courier-links";
     public const string CourierPeer = "courier-peer";
+
+    /// <summary>The Summons: a short, unsigned link naming a node and its addresses.</summary>
+    public const string Summons = "summons";
 
     /// <summary>The RelayRoute (how to reach a node through a Ferryman, published in an Intonation) block component.</summary>
     public const string RelayRoute = "relay-route";
@@ -84,12 +90,14 @@ public static class CupriMarks
             // be rewritten on-path and read by anyone, and its binding signature carried no domain label.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the stream id is sealed with the payload (authenticated and hidden), and the identity binding
-            // signs a labelled context. A security bump: v1 is not negotiable at all.
-            new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
+            // signs a labelled context. Buried: its session keys came from X25519 alone.
+            new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
             // v3 — the transport handshake is one ephemeral ML-KEM-1024 exchange over AES-256-GCM and SHA-512, in
-            // place of Noise_XX over X25519. A security bump, so the floor is 3. v2 stays Active: a node keeps
-            // accepting it through a floor override (ConjunctionPolicy), until that is turned off or runs out.
-            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
+            // place of Noise_XX over X25519. Buried: its binding was signed by an Ed25519 key alone.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Buried),
+            // v4 — the handshake exchanges keys with ML-KEM-1024 and X25519 together, the identity binding is made
+            // with the composite Seal (Ed25519 and ML-DSA-87), and a Sigil is the SHA-384 of that key. A security bump, and a new identity for every node: nothing earlier is negotiable.
+            new ComponentVersion(4, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(Consecration,
         [
@@ -98,36 +106,47 @@ public static class CupriMarks
             // signed the same commitment, so a peer with no credential could echo the other's claim back.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the admission commitment names the signer's role, so a claim only ever verifies as the side
-            // that made it. A security bump: v1 is not negotiable at all.
-            new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
+            // that made it. Buried with the move to v3.
+            new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
+            // v3 — the key schedule runs on HKDF-SHA-384 and the Veil it keys seals with AES-256-GCM, in place of
+            // HKDF-SHA-256 and ChaCha20-Poly1305. A security bump: v2 is not negotiable at all.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(Decree,
         [
             // v1 — the signed, epoch-scoped channel advertisement document. Buried: its signature named no document type.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the same advert, signed under the label cuprinet/decree/v2.
-            new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
+            new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
+            // v3 — signed with the composite Seal (Ed25519 and ML-DSA-87). A document signed by Ed25519 alone is refused.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(Intonation,
         [
             // v1 — the signed connection link (inviter identity, beacons, litany, severance). Buried: its signature named no document type.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the same link, signed under the label cuprinet/intonation/v2.
-            new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
+            new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
+            // v3 — signed with the composite Seal (Ed25519 and ML-DSA-87). A document signed by Ed25519 alone is refused.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(ChannelDescriptor,
         [
             // v1 — the founding owner-signed channel root (Reign 0). Buried: its signature named no document type.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the same root, signed under the label cuprinet/channel-descriptor/v2.
-            new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
+            new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
+            // v3 — signed with the composite Seal (Ed25519 and ML-DSA-87). A document signed by Ed25519 alone is refused.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(Investiture,
         [
             // v1 — the owner-signed membership credential. Buried: its signature named no document type.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the same credential, signed under the label cuprinet/investiture/v2.
-            new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
+            new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
+            // v3 — signed with the composite Seal (Ed25519 and ML-DSA-87). A document signed by Ed25519 alone is refused.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(Toll,
         [
@@ -139,7 +158,10 @@ public static class CupriMarks
             // v1 — the signed LAN broadcast advertising identity, network, and listen port. Buried: its signature named no document type.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the same announcement, signed under the label cuprinet/lan-presence/v2.
-            new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
+            new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
+            // v3 — a Sigil and a port, unsigned. A Seal's key and signature no longer fit a broadcast datagram, and
+            // the Conjunction that follows a discovery pins the Sigil whatever the announcement said.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(KnownPeer,
         [
@@ -153,7 +175,7 @@ public static class CupriMarks
         ]),
         new Component(ShrineAddress,
         [
-            // v1 — the Signet (32-byte mark) of an L2 Shrine this node hosts, published in its Intonation.
+            // v1 — the Signet (its Sigil) of an L2 Shrine this node hosts, published in its Intonation.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Active),
         ]),
         new Component(Oracle,
@@ -180,10 +202,23 @@ public static class CupriMarks
             // Sigil, signed with the Seal, and priced nothing.)
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Active),
         ]),
+        new Component(Summons,
+        [
+            // v1 — a network name, a Sigil and up to four beacons. Not signed: the Conjunction pins the Sigil.
+            new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Active),
+        ]),
         new Component(RelayRoute,
         [
             // v1 — the relay routes on an Intonation: each a relay's Sigil and address plus the handle to ask for.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Active),
+        ]),
+        new Component(Watchword,
+        [
+            // v1 — Argon2id (64 MiB, t = 3, p = 1). A Watchword with no mark.
+            new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Active),
+            // v2 — PBKDF2-HMAC-SHA-512, 600,000 iterations. Neither is a security bump over the other: which to use
+            // is the channel creator's choice, and both stay acceptable until one is retired.
+            new ComponentVersion(2, BumpReason.Functionality, VersionStatus.Active),
         ]),
         new Component(Courier,
         [
@@ -209,18 +244,6 @@ public static class CupriMarks
     /// </summary>
     public static NegotiationResult Negotiate(string component, OrdinalRange peerAdvertised) =>
         Negotiator.Negotiate(Require(component), peerAdvertised);
-
-    /// <summary>
-    /// Negotiates the Conjunction under a node's <see cref="ConjunctionPolicy"/>: its bridge, if it has one that has
-    /// not run out at <paramref name="now"/>, lowers the floor to let a v2 peer in.
-    /// </summary>
-    public static NegotiationResult Negotiate(string component, OrdinalRange peerAdvertised, ConjunctionPolicy policy, DateTimeOffset now)
-    {
-        ArgumentNullException.ThrowIfNull(policy);
-        return policy.Bridge is { } bridge
-            ? Negotiator.Negotiate(Require(component), peerAdvertised, bridge, now.ToUnixTimeSeconds())
-            : Negotiator.Negotiate(Require(component), peerAdvertised);
-    }
 
     /// <summary>
     /// Whether this build accepts a one-way document/message stamped at <paramref name="version"/> for

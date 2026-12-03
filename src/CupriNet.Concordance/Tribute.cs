@@ -7,7 +7,7 @@ namespace CupriNet.Concordance;
 
 /// <summary>
 /// Tribute — a Hashcash-style proof of work used to price abusive actions (chiefly channel-advertisement
-/// spam). A solver grinds a nonce so that <c>SHA-256(domain ‖ subject ‖ nonce)</c> has at least a required
+/// spam). A solver grinds a nonce so that <c>SHA-384(domain ‖ subject ‖ nonce)</c> has at least a required
 /// number of leading zero bits; a verifier confirms it with a single hash. The subject binds the proof to a
 /// specific action (e.g. one Decree), so it cannot be transplanted. Difficulty is a <em>local receiver
 /// policy</em> (each node requires what it wants) and is hard-capped, so no party can be forced to grind an
@@ -36,11 +36,11 @@ public static class Tribute
         subject.CopyTo(buffer.AsSpan(Domain.Length));
         var nonce = buffer.AsSpan(Domain.Length + subject.Length, NonceSize);
 
-        Span<byte> hash = stackalloc byte[32];
+        Span<byte> hash = stackalloc byte[48];
         for (ulong counter = 0; ; counter++)
         {
             BinaryPrimitives.WriteUInt64BigEndian(nonce, counter);
-            SHA256.HashData(buffer, hash);
+            SHA384.HashData(buffer, hash);
             if (LeadingZeroBits(hash) >= difficulty)
                 return nonce.ToArray();
             if ((counter & 0xFFFF) == 0)
@@ -60,8 +60,8 @@ public static class Tribute
         subject.CopyTo(buffer.AsSpan(Domain.Length));
         nonce.CopyTo(buffer.AsSpan(Domain.Length + subject.Length));
 
-        Span<byte> hash = stackalloc byte[32];
-        SHA256.HashData(buffer, hash);
+        Span<byte> hash = stackalloc byte[48];
+        SHA384.HashData(buffer, hash);
         return LeadingZeroBits(hash) >= requiredDifficulty;
     }
 

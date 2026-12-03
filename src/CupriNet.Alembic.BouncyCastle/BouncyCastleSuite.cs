@@ -5,6 +5,7 @@ using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Kems;
 using Org.BouncyCastle.Crypto.Modes;
 using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
 using Org.BouncyCastle.Math.EC.Rfc8032;
 using Org.BouncyCastle.Security;
 using BcChaCha20Poly1305 = Org.BouncyCastle.Crypto.Modes.ChaCha20Poly1305;
@@ -14,25 +15,25 @@ namespace CupriNet.Alembic.BouncyCastle;
 
 /// <summary>
 /// The secure crypto suite: a 100% managed, MIT-compatible implementation over BouncyCastle. This is
-/// what replaces the Simulacrum at the Tempering (Phase 1b). It provides real Ed25519 signatures,
-/// ChaCha20-Poly1305 authenticated encryption, and Argon2id password hardening; hashing and HKDF reuse
-/// the BCL primitives from CupriNet.Alembic. For the transport handshake it provides ML-KEM-1024 key
-/// encapsulation and AES-256-GCM. Wire shapes (32-byte keys, 12-byte nonce, 16-byte tag,
-/// 64-byte signature) match the Simulacrum, so swapping suites changes no frame layouts.
+/// what replaces the Simulacrum at the Tempering (Phase 1b). It provides AES-256-GCM authenticated
+/// encryption, ML-KEM-1024 key encapsulation, the composite Seal, and Argon2id and PBKDF2 password
+/// hardening; hashing and HKDF reuse the BCL primitives from CupriNet.Alembic. Wire shapes match the Simulacrum,
+/// so swapping suites changes no frame layouts.
 /// </summary>
 public sealed class BouncyCastleSuite : ICryptoSuite
 {
     private readonly BclHashProvider _hash = new();
-    private readonly BclHkdf _kdf = new();
+    private readonly BclHkdf _kdf = new(HashAlgorithmName.SHA384);
     private readonly BclHkdf _kdf512 = new(HashAlgorithmName.SHA512);
+    private readonly BclHkdf _kdf256 = new(HashAlgorithmName.SHA256);
 
     public string Name => "BouncyCastle";
 
     public bool IsSecure => true;
 
-    public IAead Aead { get; } = new ChaCha20Poly1305Aead();
+    public IAead Aead { get; } = new Aes256GcmAead();
 
-    public IAead AesGcm { get; } = new Aes256GcmAead();
+    public IAead ChaCha20Poly1305 { get; } = new ChaCha20Poly1305Aead();
 
     public IHashProvider Hash => _hash;
 
@@ -40,60 +41,124 @@ public sealed class BouncyCastleSuite : ICryptoSuite
 
     public IKdf Kdf512 => _kdf512;
 
+    public IKdf Kdf256 => _kdf256;
+
     public IPasswordHardener Passwords { get; } = new Argon2idHardener();
 
-    public IVerifier Verifier { get; } = new Ed25519Verifier();
+    public IPasswordHardener Pbkdf2 { get; } = new Pbkdf2Hardener();
+
+    public ISealScheme CompositeSeal { get; } = new Ed25519MLDsa87Seal();
+
+    public IVerifier Verifier { get; }
+
+    public BouncyCastleSuite() => Verifier = new SchemeVerifier(CompositeSeal);
 
     public IKeyAgreement Agreement { get; } = new X25519KeyAgreement();
 
     public IKem Kem { get; } = new MLKem1024();
 
-    public ISigner CreateSigner(ReadOnlySpan<byte> privateSeal)
-    {
-        if (privateSeal.Length != Ed25519.SecretKeySize)
-            throw new ArgumentException($"Private Seal must be {Ed25519.SecretKeySize} bytes.", nameof(privateSeal));
-        return new Ed25519SignerImpl(privateSeal.ToArray());
-    }
+    public ISigner CreateSigner(ReadOnlySpan<byte> privateSeal) => CompositeSeal.CreateSigner(privateSeal);
 
-    public SealKeyPair GenerateSeal()
-    {
-        var privateKey = RandomNumberGenerator.GetBytes(Ed25519.SecretKeySize);
-        var publicKey = new byte[Ed25519.PublicKeySize];
-        Ed25519.GeneratePublicKey(privateKey, 0, publicKey, 0);
-        return new SealKeyPair(privateKey, publicKey);
-    }
+    public SealKeyPair GenerateSeal() => CompositeSeal.Generate();
 
-    private sealed class Ed25519SignerImpl : ISigner
-    {
-        private readonly byte[] _privateKey;
-
-        public Ed25519SignerImpl(byte[] privateKey)
-        {
-            _privateKey = privateKey;
-            var publicKey = new byte[Ed25519.PublicKeySize];
-            Ed25519.GeneratePublicKey(privateKey, 0, publicKey, 0);
-            PublicKey = publicKey;
-        }
-
-        public ReadOnlyMemory<byte> PublicKey { get; }
-
-        public byte[] Sign(ReadOnlySpan<byte> message)
-        {
-            var m = message.ToArray();
-            var signature = new byte[Ed25519.SignatureSize];
-            Ed25519.Sign(_privateKey, 0, m, 0, m.Length, signature, 0);
-            return signature;
-        }
-    }
-
-    private sealed class Ed25519Verifier : IVerifier
+    private sealed class SchemeVerifier(ISealScheme scheme) : IVerifier
     {
         public bool Verify(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature, ReadOnlySpan<byte> publicKey)
+            => scheme.Verify(message, signature, publicKey);
+    }
+
+    /// <summary>
+    /// Ed25519 and ML-DSA-87 (FIPS 204) as one Seal. Keys and signatures are the two halves end to end, Ed25519
+    /// first. Both halves sign the same message, ML-DSA in pure mode with an empty context, hedged.
+    /// </summary>
+    private sealed class Ed25519MLDsa87Seal : ISealScheme
+    {
+        private static readonly MLDsaParameters MLDsa = MLDsaParameters.ml_dsa_87;
+
+        private const int SeedSize = 32;
+        private const int MLDsaPublicKeySize = 2592;
+        private const int MLDsaSignatureSize = 4627;
+
+        public string Name => "Ed25519+ML-DSA-87";
+
+        /// <summary>The Ed25519 seed, then the ML-DSA seed (FIPS 204 ξ).</summary>
+        public int PrivateKeySize => SeedSize + SeedSize;
+
+        public int PublicKeySize => Ed25519.PublicKeySize + MLDsaPublicKeySize;
+
+        public int SignatureSize => Ed25519.SignatureSize + MLDsaSignatureSize;
+
+        public SealKeyPair Generate()
         {
-            if (signature.Length != Ed25519.SignatureSize || publicKey.Length != Ed25519.PublicKeySize)
+            var privateKey = RandomNumberGenerator.GetBytes(PrivateKeySize);
+            return new SealKeyPair(privateKey, DerivePublicKey(privateKey));
+        }
+
+        public byte[] DerivePublicKey(ReadOnlySpan<byte> privateKey) => new Signer(this, privateKey).PublicKey.ToArray();
+
+        public ISigner CreateSigner(ReadOnlySpan<byte> privateKey) => new Signer(this, privateKey);
+
+        public bool Verify(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature, ReadOnlySpan<byte> publicKey)
+        {
+            if (signature.Length != SignatureSize || publicKey.Length != PublicKeySize)
                 return false;
+
             var m = message.ToArray();
-            return Ed25519.Verify(signature.ToArray(), 0, publicKey.ToArray(), 0, m, 0, m.Length);
+            var classical = Ed25519.Verify(
+                signature[..Ed25519.SignatureSize].ToArray(), 0, publicKey[..Ed25519.PublicKeySize].ToArray(), 0, m, 0, m.Length);
+
+            bool postQuantum;
+            try
+            {
+                var verifier = new MLDsaSigner(MLDsa, deterministic: false);
+                verifier.Init(false, MLDsaPublicKeyParameters.FromEncoding(MLDsa, publicKey[Ed25519.PublicKeySize..].ToArray()));
+                verifier.BlockUpdate(m, 0, m.Length);
+                postQuantum = verifier.VerifySignature(signature[Ed25519.SignatureSize..].ToArray());
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or CryptoException)
+            {
+                postQuantum = false; // a key that does not decode is a key that does not verify
+            }
+
+            // Both, always: one half alone is exactly what this Seal exists not to depend on.
+            return classical & postQuantum;
+        }
+
+        private sealed class Signer : ISigner
+        {
+            private readonly byte[] _classical;
+            private readonly MLDsaPrivateKeyParameters _postQuantum;
+
+            public Signer(Ed25519MLDsa87Seal scheme, ReadOnlySpan<byte> privateKey)
+            {
+                if (privateKey.Length != scheme.PrivateKeySize)
+                    throw new ArgumentException($"Private Seal must be {scheme.PrivateKeySize} bytes.", nameof(privateKey));
+                _classical = privateKey[..SeedSize].ToArray();
+                _postQuantum = MLDsaPrivateKeyParameters.FromSeed(MLDsa, privateKey[SeedSize..].ToArray());
+
+                var publicKey = new byte[scheme.PublicKeySize];
+                Ed25519.GeneratePublicKey(_classical, 0, publicKey, 0);
+                _postQuantum.GetPublicKeyEncoded().CopyTo(publicKey, Ed25519.PublicKeySize);
+                PublicKey = publicKey;
+            }
+
+            public ReadOnlyMemory<byte> PublicKey { get; }
+
+            public byte[] Sign(ReadOnlySpan<byte> message)
+            {
+                var m = message.ToArray();
+                var signature = new byte[Ed25519.SignatureSize + MLDsaSignatureSize];
+                Ed25519.Sign(_classical, 0, m, 0, m.Length, signature, 0);
+
+                var signer = new MLDsaSigner(MLDsa, deterministic: false);
+                signer.Init(true, new ParametersWithRandom(_postQuantum, CryptoServicesRegistrar.GetSecureRandom()));
+                signer.BlockUpdate(m, 0, m.Length);
+                var postQuantum = signer.GenerateSignature();
+                if (postQuantum.Length != MLDsaSignatureSize)
+                    throw new CryptoException("ML-DSA-87 produced a signature of an unexpected length.");
+                postQuantum.CopyTo(signature, Ed25519.SignatureSize);
+                return signature;
+            }
         }
     }
 
