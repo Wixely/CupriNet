@@ -375,7 +375,7 @@ public sealed partial class CupriNode
 
         var storeKey = "ferryman/rendezvous/" + Convert.ToHexStringLower(relay.Span);
         var stored = await _secretStore.LoadAsync(storeKey, cancellationToken).ConfigureAwait(false);
-        if (stored is null || !TryDecodeKeyPair(stored, out var pair))
+        if (stored is null || !TryDecodeKeyPair(stored, out var pair) || pair.PrivateKey.Length != Suite.CompositeSeal.PrivateKeySize)
         {
             pair = Suite.GenerateSeal();
             var w = new CodexWriter();

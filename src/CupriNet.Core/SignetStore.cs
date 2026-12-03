@@ -24,7 +24,14 @@ public sealed class SignetStore(ISecretStore store)
 
         var existing = await LoadAsync(name, cancellationToken).ConfigureAwait(false);
         if (existing is not null)
-            return existing;
+        {
+            // A Signet from before the composite Seal keeps its Ed25519 key as one half. Its address is new all the same.
+            if (!SealCodec.TryUpgrade(existing.Seal, suite, out var seal))
+                return existing;
+            var upgraded = Signet.FromSeal(seal);
+            await SaveAsync(upgraded, name, cancellationToken).ConfigureAwait(false);
+            return upgraded;
+        }
 
         var signet = Signet.Generate(suite);
         await SaveAsync(signet, name, cancellationToken).ConfigureAwait(false);

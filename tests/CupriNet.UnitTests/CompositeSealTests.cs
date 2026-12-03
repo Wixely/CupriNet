@@ -183,6 +183,31 @@ public class CompositeSealTests
         Assert.Equal(real.SignatureSize, hollow.CreateSigner(pair.PrivateKey).Sign("x"u8).Length);
     }
 
+    [Fact]
+    public async Task AStoredEd25519Identity_IsCarriedForwardAsTheClassicalHalf()
+    {
+        var suite = CryptoSuites.Secure();
+        var store = new CupriNet.Persistence.InMemorySecretStore();
+
+        // As an earlier build stored it: a 32-byte seed and a 32-byte public key.
+        var seed = RandomNumberGenerator.GetBytes(32);
+        await store.StoreAsync("identity/seal", CupriNet.Core.SealCodec.Encode(new SealKeyPair(seed, new byte[32])));
+
+        var identities = new CupriNet.Core.IdentityStore(store);
+        var upgraded = await identities.LoadOrCreateAsync(suite);
+
+        Assert.Equal(64, upgraded.Seal.PrivateKey.Length);
+        Assert.Equal(seed, upgraded.Seal.PrivateKey[..32]);
+        Assert.Equal(suite.CompositeSeal.PublicKeySize, upgraded.Seal.PublicKey.Length);
+        Assert.Equal(48, upgraded.Sigil.Span.Length);
+        Assert.Equal(SHA384.HashData(upgraded.Seal.PublicKey), upgraded.Sigil.Span.ToArray());
+
+        // It signs, and it is the same identity the next time the node starts.
+        var signature = suite.CreateSigner(upgraded.Seal.PrivateKey).Sign("x"u8);
+        Assert.True(suite.Verifier.Verify("x"u8, signature, upgraded.Seal.PublicKey));
+        Assert.Equal(upgraded.Sigil, (await identities.LoadOrCreateAsync(suite)).Sigil);
+    }
+
     // --- The hash, KDF and hardener ------------------------------------------------------------------------------
 
     [Fact]

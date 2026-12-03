@@ -16,7 +16,7 @@ public class TrustedPeerTests
 
     private static KnownPeer Peer(byte tag, params Beacon[] beacons)
     {
-        var sealKey = new byte[32];
+        var sealKey = new byte[CupriNet.Alembic.SealLimits.MaxPublicKeyBytes]; // the size of a Seal public key
         Array.Fill(sealKey, tag);
         return new KnownPeer
         {
@@ -75,6 +75,27 @@ public class TrustedPeerTests
         await reloaded.ForgetAsync("Room#secret", alice.Sigil);
         Assert.Single(reloaded.Peers("Room#secret"));
         Assert.Equal(bob.Sigil, reloaded.Peers("Room#secret")[0].Sigil);
+    }
+
+    [Fact]
+    public async Task KindredBook_DropsContactsRememberedUnderAnEd25519KeyAlone()
+    {
+        var store = new InMemorySecretStore();
+        var book = await KindredBook.LoadAsync(store);
+
+        // As an earlier build stored a contact: a 32-byte key. Nobody answers to that identity any more.
+        var old = new KnownPeer
+        {
+            Sigil = Sigil.FromSealPublicKey(new byte[32]),
+            SealPublicKey = new byte[32],
+            Beacons = [new Beacon(EndpointKind.Host, "10.0.0.9", 9)],
+            LastSeenUnix = 1,
+        };
+        await book.RememberAsync("Room#secret", old);
+        await book.RememberAsync("Room#secret", Peer(1, new Beacon(EndpointKind.Host, "10.0.0.1", 1)));
+
+        var reloaded = await KindredBook.LoadAsync(store);
+        Assert.Single(reloaded.Peers("Room#secret"));
     }
 
     [Fact]

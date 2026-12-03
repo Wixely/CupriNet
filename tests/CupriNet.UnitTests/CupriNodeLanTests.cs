@@ -35,7 +35,7 @@ public class CupriNodeLanTests
         var acceptB = b.AcceptAsync(ct); // B's ordinary TCP listener handles the responder side
 
         // A "discovers" B (here constructed directly; end-to-end discovery is exercised below).
-        var discoveredB = new DiscoveredNode(b.Identity.Sigil, b.Identity.PublicKey.ToArray(), new IPEndPoint(IPAddress.Loopback, b.LocalEndPoint.Port));
+        var discoveredB = new DiscoveredNode(b.Identity.Sigil, new IPEndPoint(IPAddress.Loopback, b.LocalEndPoint.Port));
         var pairA = await a.ConjoinDiscoveredAsync(discoveredB, now, ct);
         var pairB = await acceptB;
 

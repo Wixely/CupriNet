@@ -89,19 +89,6 @@ public class DocumentLabelTests
     }
 
     [Fact]
-    public void ALanAnnouncement_SignedOverItsBareBody_IsRefused()
-    {
-        var suite = CryptoSuites.Secure();
-        var identity = NodeIdentity.Generate(suite);
-        var presence = LanPresenceSigner.Create(identity, Network, 43820, suite, Now);
-        Assert.Equal(3, presence.Version);
-        Assert.True(LanPresenceSigner.Verify(presence, suite));
-
-        var bare = presence with { Signature = suite.CreateSigner(identity.Seal.PrivateKey).Sign(LanPresenceCodec.EncodeBody(presence)) };
-        Assert.False(LanPresenceSigner.Verify(bare, suite));
-    }
-
-    [Fact]
     public void TheOwnershipDocuments_SignedOverTheirBareBodies_AreRefused()
     {
         var suite = CryptoSuites.Secure();

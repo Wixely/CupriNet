@@ -22,6 +22,28 @@ public static class SealCodec
         var publicKey = r.ReadBytes().ToArray();
         return new SealKeyPair(privateKey, publicKey);
     }
+
+    /// <summary>The private Seal of a build from before the composite Seal: an Ed25519 seed.</summary>
+    private const int LegacySeedSize = 32;
+
+    /// <summary>
+    /// Brings a stored Seal up to the suite's scheme. A Seal stored before the composite one is an Ed25519 seed
+    /// alone: it becomes the classical half, and an ML-DSA half is made beside it. The public key, and so the Sigil,
+    /// is new either way, because a Sigil is the hash of both keys. Returns false when the Seal needed no change.
+    /// </summary>
+    public static bool TryUpgrade(SealKeyPair stored, ICryptoSuite suite, out SealKeyPair seal)
+    {
+        var scheme = suite.CompositeSeal;
+        seal = stored;
+        if (stored.PrivateKey.Length == scheme.PrivateKeySize)
+            return false;
+        if (stored.PrivateKey.Length != LegacySeedSize)
+            throw new InvalidOperationException("The stored Seal is not one this build can use.");
+
+        byte[] privateKey = [.. stored.PrivateKey, .. System.Security.Cryptography.RandomNumberGenerator.GetBytes(scheme.PrivateKeySize - LegacySeedSize)];
+        seal = new SealKeyPair(privateKey, scheme.DerivePublicKey(privateKey));
+        return true;
+    }
 }
 
 /// <summary>
@@ -31,9 +53,6 @@ public static class SealCodec
 public sealed class IdentityStore(ISecretStore store)
 {
     private const string Key = "identity/seal";
-
-    /// <summary>The private Seal of a build from before the composite Seal: an Ed25519 seed.</summary>
-    private const int LegacySeedSize = 32;
 
     private readonly ISecretStore _store = store ?? throw new ArgumentNullException(nameof(store));
 
@@ -45,16 +64,9 @@ public sealed class IdentityStore(ISecretStore store)
         var existing = await LoadAsync(cancellationToken).ConfigureAwait(false);
         if (existing is not null)
         {
-            var scheme = suite.CompositeSeal;
-            if (existing.Seal.PrivateKey.Length == scheme.PrivateKeySize)
+            if (!SealCodec.TryUpgrade(existing.Seal, suite, out var seal))
                 return existing;
-
-            // A Seal stored before the composite one is an Ed25519 seed alone. It becomes the classical half, and an
-            // ML-DSA half is made beside it. The Sigil is new either way: it is the hash of both keys.
-            if (existing.Seal.PrivateKey.Length != LegacySeedSize)
-                throw new InvalidOperationException("The stored identity is not a Seal this build can use.");
-            byte[] privateKey = [.. existing.Seal.PrivateKey, .. System.Security.Cryptography.RandomNumberGenerator.GetBytes(scheme.PrivateKeySize - LegacySeedSize)];
-            var upgraded = NodeIdentity.FromSeal(new SealKeyPair(privateKey, scheme.DerivePublicKey(privateKey)));
+            var upgraded = NodeIdentity.FromSeal(seal);
             await SaveAsync(upgraded, cancellationToken).ConfigureAwait(false);
             return upgraded;
         }

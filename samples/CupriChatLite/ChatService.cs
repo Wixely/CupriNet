@@ -1014,7 +1014,7 @@ public sealed class ChatService : IAsyncDisposable
         var known = new KnownPeer
         {
             Sigil = node.Sigil,
-            SealPublicKey = node.SealPublicKey,
+            SealPublicKey = [], // an announcement names the Sigil only; the key is learned when the peer answers
             Beacons = [node.ToBeacon()],
             LastSeenUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
         };

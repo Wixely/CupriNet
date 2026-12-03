@@ -159,7 +159,8 @@ public static class CupriMarks
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the same announcement, signed under the label cuprinet/lan-presence/v2.
             new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
-            // v3 — signed with the composite Seal (Ed25519 and ML-DSA-87). A document signed by Ed25519 alone is refused.
+            // v3 — a Sigil and a port, unsigned. A Seal's key and signature no longer fit a broadcast datagram, and
+            // the Conjunction that follows a discovery pins the Sigil whatever the announcement said.
             new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(KnownPeer,
