@@ -20,9 +20,6 @@ public sealed record CourierBrokerOptions
     public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(30);
     public TimeSpan ReservationIdleTimeout { get; init; } = TimeSpan.FromSeconds(90);
 
-    /// <summary>Whether a caller limited to the classical handshake (Conjunction v2) is accepted. Null accepts one.</summary>
-    public Marks.ConjunctionPolicy? ConjunctionPolicy { get; init; }
-
     internal void Validate()
     {
         if (MaxConnections < 1 || MaxConnectionsPerAddress < 1 || MaxReservations < 1
@@ -84,7 +81,7 @@ public sealed class CourierBroker
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(_options.RequestTimeout);
             await Toll.IssueAndVerifyAsync(incoming, _tollSecret, incoming.RemoteEndPoint, DateTimeOffset.UtcNow, timeout.Token).ConfigureAwait(false);
-            var paired = await NoiseConjunction.AcceptAsync(incoming, identity, network, suite, timeout.Token, _options.ConjunctionPolicy).ConfigureAwait(false);
+            var paired = await NoiseConjunction.AcceptAsync(incoming, identity, network, suite, timeout.Token).ConfigureAwait(false);
             noise = paired.Vessel;
             var kind = await noise.ReceiveAsync(timeout.Token).ConfigureAwait(false);
             if (kind is not { StreamId: CourierProtocol.Stream, Payload: [SessionKind] })

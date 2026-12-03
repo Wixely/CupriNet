@@ -502,7 +502,7 @@ public sealed partial class CupriNode
             var ephemeral = NodeIdentity.Generate(Suite); // the relay never learns our real Sigil
             if (_options.EnableToll)
                 await Toll.SolveAsync(raw, timed.Token).ConfigureAwait(false);
-            var conjunction = await NoiseConjunction.InitiateAsync(raw, ephemeral, Network, Suite, expectedPeer: expectedRelay, cancellationToken: timed.Token, policy: _options.ConjunctionPolicy).ConfigureAwait(false);
+            var conjunction = await NoiseConjunction.InitiateAsync(raw, ephemeral, Network, Suite, expectedPeer: expectedRelay, cancellationToken: timed.Token).ConfigureAwait(false);
             await DeclareSessionKindAsync(conjunction.Vessel, OverlayControl.KindFerryman, timed.Token).ConfigureAwait(false);
             return (conjunction.Vessel, conjunction.PeerSigil);
         }

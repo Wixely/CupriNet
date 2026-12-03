@@ -398,7 +398,7 @@ public sealed partial class CupriNode : IAsyncDisposable
             if (_options.EnableToll)
                 await Toll.SolveAsync(vessel, timed.Token).ConfigureAwait(false);
             var conjunction = await NoiseConjunction.InitiateAsync(
-                vessel, Identity, Network, Suite, expectedPeer: expectedPeer, cancellationToken: timed.Token, policy: _options.ConjunctionPolicy).ConfigureAwait(false);
+                vessel, Identity, Network, Suite, expectedPeer: expectedPeer, cancellationToken: timed.Token).ConfigureAwait(false);
             await DeclareSessionKindAsync(conjunction.Vessel, OverlayControl.KindChannel, timed.Token).ConfigureAwait(false);
             await LearnReflexiveAsync(conjunction.Vessel, conjunction.PeerSigil, initiator: true, cancellationToken).ConfigureAwait(false);
             // We reached this peer through an invitation/known-peer relationship, so anchor it.
@@ -437,7 +437,7 @@ public sealed partial class CupriNode : IAsyncDisposable
             using var timed = LinkedHandshakeToken(cancellationToken);
             if (_options.EnableToll)
                 await Toll.IssueAndVerifyAsync(vessel, _tollSecret, vessel.RemoteEndPoint, DateTimeOffset.UtcNow, timed.Token).ConfigureAwait(false);
-            var conjunction = await NoiseConjunction.AcceptAsync(vessel, Identity, Network, Suite, timed.Token, policy: _options.ConjunctionPolicy).ConfigureAwait(false);
+            var conjunction = await NoiseConjunction.AcceptAsync(vessel, Identity, Network, Suite, timed.Token).ConfigureAwait(false);
             var kind = await ReadSessionKindAsync(conjunction.Vessel, timed.Token).ConfigureAwait(false);
             if (courier && kind == OverlayControl.KindCourier)
             {
@@ -554,7 +554,7 @@ public sealed partial class CupriNode : IAsyncDisposable
             // Issue and verify the pre-handshake Toll before allocating any Noise state (anti-exhaustion).
             if (_options.EnableToll)
                 await Toll.IssueAndVerifyAsync(vessel, _tollSecret, vessel.RemoteEndPoint, DateTimeOffset.UtcNow, timed.Token).ConfigureAwait(false);
-            conjunction = await NoiseConjunction.AcceptAsync(vessel, Identity, Network, Suite, timed.Token, policy: _options.ConjunctionPolicy).ConfigureAwait(false);
+            conjunction = await NoiseConjunction.AcceptAsync(vessel, Identity, Network, Suite, timed.Token).ConfigureAwait(false);
             kind = await ReadSessionKindAsync(conjunction.Vessel, timed.Token).ConfigureAwait(false);
         }
         catch

@@ -117,7 +117,7 @@ public sealed partial class CupriNode
             using var timed = LinkedHandshakeToken(cancellationToken);
             if (_options.EnableToll)
                 await Toll.SolveAsync(vessel, timed.Token).ConfigureAwait(false);
-            var conjunction = await NoiseConjunction.InitiateAsync(vessel, Identity, Network, Suite, expectedPeer: peer.Sigil, cancellationToken: timed.Token, policy: _options.ConjunctionPolicy).ConfigureAwait(false);
+            var conjunction = await NoiseConjunction.InitiateAsync(vessel, Identity, Network, Suite, expectedPeer: peer.Sigil, cancellationToken: timed.Token).ConfigureAwait(false);
             await DeclareSessionKindAsync(conjunction.Vessel, OverlayControl.KindEffigy, timed.Token).ConfigureAwait(false);
             return conjunction.Vessel;
         }

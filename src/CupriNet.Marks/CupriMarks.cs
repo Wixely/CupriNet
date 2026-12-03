@@ -87,12 +87,14 @@ public static class CupriMarks
             // be rewritten on-path and read by anyone, and its binding signature carried no domain label.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Buried),
             // v2 — the stream id is sealed with the payload (authenticated and hidden), and the identity binding
-            // signs a labelled context. A security bump: v1 is not negotiable at all.
-            new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
+            // signs a labelled context. Buried: its session keys came from X25519 alone.
+            new ComponentVersion(2, BumpReason.Security, VersionStatus.Buried),
             // v3 — the transport handshake is one ephemeral ML-KEM-1024 exchange over AES-256-GCM and SHA-512, in
-            // place of Noise_XX over X25519. A security bump, so the floor is 3. v2 stays Active: a node keeps
-            // accepting it through a floor override (ConjunctionPolicy), until that is turned off or runs out.
-            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
+            // place of Noise_XX over X25519. Buried: its binding was signed by an Ed25519 key alone.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Buried),
+            // v4 — the identity binding is made with the composite Seal (Ed25519 and ML-DSA-87), and a Sigil is the
+            // SHA-384 of that key. A security bump, and a new identity for every node: nothing earlier is negotiable.
+            new ComponentVersion(4, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(Consecration,
         [
@@ -223,18 +225,6 @@ public static class CupriMarks
     /// </summary>
     public static NegotiationResult Negotiate(string component, OrdinalRange peerAdvertised) =>
         Negotiator.Negotiate(Require(component), peerAdvertised);
-
-    /// <summary>
-    /// Negotiates the Conjunction under a node's <see cref="ConjunctionPolicy"/>: its bridge, if it has one that has
-    /// not run out at <paramref name="now"/>, lowers the floor to let a v2 peer in.
-    /// </summary>
-    public static NegotiationResult Negotiate(string component, OrdinalRange peerAdvertised, ConjunctionPolicy policy, DateTimeOffset now)
-    {
-        ArgumentNullException.ThrowIfNull(policy);
-        return policy.Bridge is { } bridge
-            ? Negotiator.Negotiate(Require(component), peerAdvertised, bridge, now.ToUnixTimeSeconds())
-            : Negotiator.Negotiate(Require(component), peerAdvertised);
-    }
 
     /// <summary>
     /// Whether this build accepts a one-way document/message stamped at <paramref name="version"/> for

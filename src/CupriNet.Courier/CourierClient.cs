@@ -25,7 +25,7 @@ public sealed class CourierClient : IAsyncDisposable
     /// <summary>Checks relay consent before opening any transport, then pins the broker's identity.</summary>
     public static async Task<CourierClient> ConnectAsync(
         Func<CancellationToken, Task<IVessel>> connect, Sigil expectedBroker, Concordium network, ICryptoSuite suite,
-        Func<Sigil, Task<bool>> approveRelay, CancellationToken cancellationToken = default, Marks.ConjunctionPolicy? policy = null)
+        Func<Sigil, Task<bool>> approveRelay, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(connect);
         ArgumentNullException.ThrowIfNull(approveRelay);
@@ -39,7 +39,7 @@ public sealed class CourierClient : IAsyncDisposable
         {
             await Toll.SolveAsync(raw, timeout.Token).ConfigureAwait(false);
             var paired = await NoiseConjunction.InitiateAsync(raw, NodeIdentity.Generate(suite), network, suite,
-                expectedPeer: expectedBroker, cancellationToken: timeout.Token, target: expectedBroker, policy: policy).ConfigureAwait(false);
+                expectedPeer: expectedBroker, cancellationToken: timeout.Token, target: expectedBroker).ConfigureAwait(false);
             noise = paired.Vessel;
             // A Courier session is a session kind on the node's ordinary endpoint. Naming the broker as the target
             // is what lets an endpoint that also hosts Shrines answer as the node rather than as one of them.

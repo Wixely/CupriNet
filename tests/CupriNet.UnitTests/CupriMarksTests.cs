@@ -14,63 +14,49 @@ public class CupriMarksTests
     }
 
     [Fact]
-    public void Supported_ForConjunction_IsVersionsTwoAndThree_WithVersionOneBuried()
+    public void Supported_ForConjunction_IsVersionFour_WithTheEarlierOnesBuried()
     {
         var supported = CupriMarks.Supported(CupriMarks.Conjunction);
-        Assert.Equal(2, (int)supported.Min); // v1 is buried, so it is not even advertised
-        Assert.Equal(3, (int)supported.Max);
+        Assert.Equal(4, (int)supported.Min); // v1 to v3 are buried, so they are not even advertised
+        Assert.Equal(4, (int)supported.Max);
     }
 
     [Fact]
-    public void Negotiate_RefusesTheClassicalConjunction_UnlessBridged()
+    public void Negotiate_WithMatchingPeer_AcceptsVersionFour()
     {
-        var classical = OrdinalRange.Create(2, 2);
-        var now = DateTimeOffset.UtcNow;
-
-        // v3 is a security bump: left to the catalogue, a peer limited to v2 is below the floor.
-        var strict = CupriMarks.Negotiate(CupriMarks.Conjunction, classical);
-        Assert.False(strict.Accepted);
-        Assert.Equal(RejectReason.BelowFloor, strict.Reason);
-        Assert.False(CupriMarks.Negotiate(CupriMarks.Conjunction, classical, ConjunctionPolicy.PostQuantumOnly, now).Accepted);
-
-        // The bridge lowers the floor to 2, for as long as it lasts.
-        var bridged = CupriMarks.Negotiate(CupriMarks.Conjunction, classical, ConjunctionPolicy.Bridged, now);
-        Assert.True(bridged.Accepted);
-        Assert.Equal(2, (int)bridged.SelectedOrdinal);
-        Assert.False(CupriMarks.Negotiate(CupriMarks.Conjunction, classical, ConjunctionPolicy.BridgedUntil(now.AddHours(-1)), now).Accepted);
-
-        // A peer that speaks both, or only v3, pairs on v3 whatever the policy.
-        Assert.Equal(3, (int)CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(2, 3)).SelectedOrdinal);
-        Assert.Equal(3, (int)CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(3, 3), ConjunctionPolicy.Bridged, now).SelectedOrdinal);
+        var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(4, 4));
+        Assert.True(result.Accepted);
+        Assert.Equal(4, (int)result.SelectedOrdinal);
     }
 
     [Fact]
     public void Negotiate_WithNewerPeer_SelectsHighestBothSpeak()
     {
-        // A future peer advertising [3..5] still pairs with us on the shared version (3) — no flag-day partition.
-        var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(3, 5));
+        // A future peer advertising [4..6] still pairs with us on the shared version (4) — no flag-day partition.
+        var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(4, 6));
         Assert.True(result.Accepted);
-        Assert.Equal(3, (int)result.SelectedOrdinal);
+        Assert.Equal(4, (int)result.SelectedOrdinal);
     }
 
     [Fact]
-    public void Negotiate_WithAPeerOnTheBuriedVersion_RejectsItAsTooOld()
+    public void Negotiate_WithAPeerOnABuriedVersion_RejectsItAsTooOld()
     {
-        // v2 was a security bump and v1 is buried: a v1-only peer is refused with a reason, never paired down.
-        var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(1, 1));
-        Assert.False(result.Accepted);
-        Assert.Equal(RejectReason.PeerTooOld, result.Reason);
-        Assert.Equal(2, (int)CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(1, 2), ConjunctionPolicy.Bridged, DateTimeOffset.UtcNow).SelectedOrdinal);
+        // v4 was a security bump and everything before it is buried: such a peer is refused with a reason.
+        foreach (var buried in new ushort[] { 1, 2, 3 })
+        {
+            var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(buried, buried));
+            Assert.False(result.Accepted);
+            Assert.Equal(RejectReason.PeerTooOld, result.Reason);
+        }
 
-        // No bridge reaches a buried version: the override floor cannot go below it.
-        Assert.False(CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(1, 1), ConjunctionPolicy.Bridged, DateTimeOffset.UtcNow).Accepted);
+        Assert.Equal(4, (int)CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(1, 4)).SelectedOrdinal);
     }
 
     [Fact]
     public void Negotiate_WithNoSharedVersion_Rejects()
     {
-        // A peer that dropped v3 and only speaks [4..6] shares nothing with us: rejected, not silently paired.
-        var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(4, 6));
+        // A peer that dropped v4 and only speaks [5..7] shares nothing with us: rejected, not silently paired.
+        var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(5, 7));
         Assert.False(result.Accepted);
     }
 
