@@ -93,7 +93,9 @@ forward-secret encrypted channel and a handshake hash `h`. **Identity comes only
 | **v3** | one ephemeral ML-KEM-1024 exchange (§4.2.2) | ML-KEM-1024, AES-256-GCM, SHA-512 |
 | **v2** | `Noise_XX_25519_ChaChaPoly_SHA256` (§4.2.3) | X25519, ChaCha20-Poly1305, SHA-256 |
 
-A node speaks both, and is then called *dual* here. It MAY be configured to *require v3*: it then speaks v3 only.
+v3 is a Security bump over v2 ([05 §5.4](05-versioning.md)), so the floor is 3. A node normally carries a
+*bridge*: a CupriMark floor override that keeps v2 acceptable. Such a node speaks both, and is called *dual*
+here. A node with no bridge, or whose bridge has run out, *requires v3*: it speaks v3 only.
 A node from before v3 speaks v2 only.
 
 ### 4.2.1 Choosing the handshake
@@ -261,8 +263,8 @@ signature      = Ed25519.Sign(seal_private_key, signed_message)
 The label is 31 bytes of raw ASCII with no length prefix, so the signed message is 99 bytes (v3) or 67 bytes (v2).
 It keeps a binding signature from ever being valid as anything else the Seal signs, or under the other handshake.
 
-`minOrdinal` and `maxOrdinal` are the range the node speaks: `[2, 3]` for a dual node, `[3, 3]` for one that
-requires v3.
+`minOrdinal` and `maxOrdinal` are the node's supported range, `[2, 3]`, whether or not it has a bridge. A node
+that requires v3 still advertises 2, and refuses it at negotiation as below its floor (05 §5.2).
 
 The signature does not cover `network` or `targetTag`. The Noise channel protects both, and `h` is unique to the
 session.

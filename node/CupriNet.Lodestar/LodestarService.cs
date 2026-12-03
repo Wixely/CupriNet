@@ -4,6 +4,7 @@ using CupriNet.Abstractions;
 using CupriNet.Alembic.BouncyCastle;
 using CupriNet.Core;
 using CupriNet.Hosting;
+using CupriNet.Marks;
 using CupriNet.Persistence;
 using CupriNet.Tor;
 using CupriNet.WebRtc;
@@ -191,7 +192,9 @@ public sealed class LodestarService : BackgroundService
             Moniker = _options.Moniker,   // self-asserted display name, carried unverified in link + peer record
             OnionTransport = onion,
             WebRtcTransport = webRtc,     // optional browser entry point; advertises its params in the link
-            RequirePostQuantum = _options.RequirePostQuantum,
+            ConjunctionPolicy = _options.RequirePostQuantum ? ConjunctionPolicy.PostQuantumOnly
+                : _options.ClassicalHandshakeUntil is { } until ? ConjunctionPolicy.BridgedUntil(until)
+                : ConjunctionPolicy.Bridged,
             CourierWebRtcTransport = _courier,
 
             // Standard + an OnionTransport = dual-stack (clearnet AND onion); TorOnly enforces onion-only.

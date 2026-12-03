@@ -151,6 +151,12 @@ public sealed class LodestarOptions
     /// </summary>
     public bool RequirePostQuantum { get; set; }
 
+    /// <summary>
+    /// When set, the node stops accepting the classical handshake at this moment, as if
+    /// <see cref="RequirePostQuantum"/> had been turned on then. Ignored when that is already on.
+    /// </summary>
+    public DateTimeOffset? ClassicalHandshakeUntil { get; set; }
+
     /// <summary>UDP port for the WebRTC endpoint. Defaults to <see cref="ListenPort"/> (UDP, distinct from the TCP
     /// listener on the same number). Set a stable, reachable port for a public node. 0 = an OS-assigned ephemeral port.</summary>
     public int? WebRtcPort { get; set; }

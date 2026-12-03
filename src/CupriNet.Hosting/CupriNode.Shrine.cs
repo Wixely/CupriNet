@@ -274,7 +274,7 @@ public sealed partial class CupriNode
                     chosen = ResolveShrine(tag, handshakeHash);
                     return chosen is null ? null : NodeIdentity.FromSeal(chosen.Signet.Seal);
                 },
-                timed.Token, requirePostQuantum: _options.RequirePostQuantum).ConfigureAwait(false);
+                timed.Token, policy: _options.ConjunctionPolicy).ConfigureAwait(false);
         }
         catch
         {
@@ -417,7 +417,7 @@ public sealed partial class CupriNode
                 await Toll.IssueAndVerifyAsync(vessel, _tollSecret, vessel.RemoteEndPoint, DateTimeOffset.UtcNow, timed.Token).ConfigureAwait(false);
             // Present the Signet as this session's identity: the Pilgrim pins it (self-authenticating), and nothing
             // about the node's overlay identity is revealed.
-            conjunction = await NoiseConjunction.AcceptAsync(vessel, NodeIdentity.FromSeal(signet.Seal), Network, Suite, timed.Token, requirePostQuantum: _options.RequirePostQuantum).ConfigureAwait(false);
+            conjunction = await NoiseConjunction.AcceptAsync(vessel, NodeIdentity.FromSeal(signet.Seal), Network, Suite, timed.Token, policy: _options.ConjunctionPolicy).ConfigureAwait(false);
         }
         catch
         {
@@ -522,7 +522,7 @@ public sealed partial class CupriNode
         // Outbound is fenced too. A node restricted to a subnet should not reach outside it by any path, and
         // ConjoinAsync already refuses a beacon the policy disallows; visiting a Shrine is the same act.
         await EnsureAddressAllowedAsync(vessel).ConfigureAwait(false);
-        return await Pilgrimage.OverVesselAsync(vessel, expectedSignet, Network, Suite, _options.EnableToll, cancellationToken, _options.RequirePostQuantum)
+        return await Pilgrimage.OverVesselAsync(vessel, expectedSignet, Network, Suite, _options.EnableToll, cancellationToken, _options.ConjunctionPolicy)
             .ConfigureAwait(false);
     }
 }

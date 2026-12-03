@@ -203,11 +203,13 @@ public sealed record CupriNodeOptions
     public int EffigyGroupSize { get; init; }
 
     /// <summary>
-    /// Refuse the classical handshake. By default a node speaks both Conjunction v3 (ML-KEM-1024) and v2 (Noise_XX
-    /// over X25519) and uses v3 with every peer that speaks it. With this set it offers and accepts v3 only, so it
-    /// cannot connect to, or be reached by, a peer limited to v2. A peer that speaks both still connects.
+    /// Which Conjunction handshakes this node runs. By default (<see cref="Marks.ConjunctionPolicy.Bridged"/>) it
+    /// speaks both v3 (ML-KEM-1024) and v2 (Noise_XX over X25519), and uses v3 with every peer that speaks it.
+    /// <see cref="Marks.ConjunctionPolicy.PostQuantumOnly"/> refuses a peer limited to v2, in both directions; a
+    /// peer that speaks both still connects. <see cref="Marks.ConjunctionPolicy.BridgedUntil"/> does the first until
+    /// a date and the second after it.
     /// </summary>
-    public bool RequirePostQuantum { get; init; }
+    public Marks.ConjunctionPolicy ConjunctionPolicy { get; init; } = Marks.ConjunctionPolicy.Bridged;
 
     /// <summary>Upper bound (bytes) on a single Effigy cover message; sizes are drawn skewed-small below it.</summary>
     public int EffigyMaxMessageBytes { get; init; } = 512;

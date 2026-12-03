@@ -33,23 +33,23 @@ public sealed class CourierPeerSession : IAsyncDisposable
     /// </summary>
     public static async Task<CourierPeerSession> JoinAsync(IVessel vessel, NodeIdentity identity, CourierInvitation invitation,
         Concordium network, byte[] localFingerprint, byte[] remoteFingerprint, ICryptoSuite suite,
-        CancellationToken cancellationToken = default, bool requirePostQuantum = false)
+        CancellationToken cancellationToken = default, ConjunctionPolicy? policy = null)
     {
         Watchword channel;
         try { channel = invitation.Validate(network, suite, DateTimeOffset.UtcNow); }
         catch { await vessel.DisposeAsync().ConfigureAwait(false); throw; }
         return await Open(vessel, identity, channel, network, suite, true, invitation.PeerSigil,
-            localFingerprint, remoteFingerprint, requirePostQuantum, cancellationToken).ConfigureAwait(false);
+            localFingerprint, remoteFingerprint, policy, cancellationToken).ConfigureAwait(false);
     }
 
     public static Task<CourierPeerSession> AcceptAsync(IVessel vessel, NodeIdentity identity, Watchword channel, Concordium network,
         byte[] localFingerprint, byte[] remoteFingerprint, ICryptoSuite suite, CancellationToken cancellationToken = default,
-        bool requirePostQuantum = false)
-        => Open(vessel, identity, channel, network, suite, false, null, localFingerprint, remoteFingerprint, requirePostQuantum, cancellationToken);
+        ConjunctionPolicy? policy = null)
+        => Open(vessel, identity, channel, network, suite, false, null, localFingerprint, remoteFingerprint, policy, cancellationToken);
 
     private static async Task<CourierPeerSession> Open(IVessel vessel, NodeIdentity identity, Watchword channel, Concordium network,
         ICryptoSuite suite, bool initiator, Sigil? expected, byte[] localFingerprint, byte[] remoteFingerprint,
-        bool requirePostQuantum, CancellationToken ct)
+        ConjunctionPolicy? policy, CancellationToken ct)
     {
         NoiseVessel? noise = null;
         try
@@ -63,8 +63,8 @@ public sealed class CourierPeerSession : IAsyncDisposable
             if (initiator) await Toll.SolveAsync(vessel, timeout.Token).ConfigureAwait(false);
             else await Toll.IssueAndVerifyAsync(vessel, Toll.NewSecret(), vessel.RemoteEndPoint, DateTimeOffset.UtcNow, timeout.Token).ConfigureAwait(false);
             var peer = initiator
-                ? await NoiseConjunction.InitiateAsync(vessel, identity, network, suite, expectedPeer: expected, cancellationToken: timeout.Token, requirePostQuantum: requirePostQuantum).ConfigureAwait(false)
-                : await NoiseConjunction.AcceptAsync(vessel, identity, network, suite, timeout.Token, requirePostQuantum).ConfigureAwait(false);
+                ? await NoiseConjunction.InitiateAsync(vessel, identity, network, suite, expectedPeer: expected, cancellationToken: timeout.Token, policy: policy).ConfigureAwait(false)
+                : await NoiseConjunction.AcceptAsync(vessel, identity, network, suite, timeout.Token, policy).ConfigureAwait(false);
             noise = peer.Vessel;
             // Bind authentication to this DTLS connection. A broker splicing two pipes gets different bindings.
             var w = new CodexWriter();

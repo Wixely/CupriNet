@@ -20,8 +20,8 @@ public sealed record CourierBrokerOptions
     public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(30);
     public TimeSpan ReservationIdleTimeout { get; init; } = TimeSpan.FromSeconds(90);
 
-    /// <summary>Refuse callers that speak only the classical handshake (Conjunction v2).</summary>
-    public bool RequirePostQuantum { get; init; }
+    /// <summary>Whether a caller limited to the classical handshake (Conjunction v2) is accepted. Null accepts one.</summary>
+    public Marks.ConjunctionPolicy? ConjunctionPolicy { get; init; }
 
     internal void Validate()
     {
@@ -79,7 +79,7 @@ public sealed class CourierBroker
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(_options.RequestTimeout);
             await Toll.IssueAndVerifyAsync(incoming, _tollSecret, incoming.RemoteEndPoint, DateTimeOffset.UtcNow, timeout.Token).ConfigureAwait(false);
-            var paired = await NoiseConjunction.AcceptAsync(incoming, identity, network, suite, timeout.Token, _options.RequirePostQuantum).ConfigureAwait(false);
+            var paired = await NoiseConjunction.AcceptAsync(incoming, identity, network, suite, timeout.Token, _options.ConjunctionPolicy).ConfigureAwait(false);
             noise = paired.Vessel;
             await Send(noise, new(CourierVerb.Hello, Difficulty: (byte)_options.RequiredTributeDifficulty), timeout.Token).ConfigureAwait(false);
             var first = await Receive(noise, timeout.Token).ConfigureAwait(false);

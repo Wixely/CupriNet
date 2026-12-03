@@ -87,10 +87,9 @@ public static class CupriMarks
             // signs a labelled context. A security bump: v1 is not negotiable at all.
             new ComponentVersion(2, BumpReason.Security, VersionStatus.Active),
             // v3 — the transport handshake is one ephemeral ML-KEM-1024 exchange over AES-256-GCM and SHA-512, in
-            // place of Noise_XX over X25519. Not a security bump, which would raise the floor and cut every v2
-            // peer off: the two are spoken side by side, a pair that shares v3 always runs it, and a node that
-            // wants nothing less requires it locally.
-            new ComponentVersion(3, BumpReason.Functionality, VersionStatus.Active),
+            // place of Noise_XX over X25519. A security bump, so the floor is 3. v2 stays Active: a node keeps
+            // accepting it through a floor override (ConjunctionPolicy), until that is turned off or runs out.
+            new ComponentVersion(3, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(Consecration,
         [
@@ -210,6 +209,18 @@ public static class CupriMarks
     /// </summary>
     public static NegotiationResult Negotiate(string component, OrdinalRange peerAdvertised) =>
         Negotiator.Negotiate(Require(component), peerAdvertised);
+
+    /// <summary>
+    /// Negotiates the Conjunction under a node's <see cref="ConjunctionPolicy"/>: its bridge, if it has one that has
+    /// not run out at <paramref name="now"/>, lowers the floor to let a v2 peer in.
+    /// </summary>
+    public static NegotiationResult Negotiate(string component, OrdinalRange peerAdvertised, ConjunctionPolicy policy, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        return policy.Bridge is { } bridge
+            ? Negotiator.Negotiate(Require(component), peerAdvertised, bridge, now.ToUnixTimeSeconds())
+            : Negotiator.Negotiate(Require(component), peerAdvertised);
+    }
 
     /// <summary>
     /// Whether this build accepts a one-way document/message stamped at <paramref name="version"/> for

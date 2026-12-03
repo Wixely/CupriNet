@@ -22,16 +22,26 @@ public class CupriMarksTests
     }
 
     [Fact]
-    public void Negotiate_SelectsTheHighestVersionBothSpeak()
+    public void Negotiate_RefusesTheClassicalConjunction_UnlessBridged()
     {
-        // A peer limited to the classical handshake still pairs, on v2: v3 is not a security bump.
-        var classical = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(2, 2));
-        Assert.True(classical.Accepted);
-        Assert.Equal(2, (int)classical.SelectedOrdinal);
+        var classical = OrdinalRange.Create(2, 2);
+        var now = DateTimeOffset.UtcNow;
 
-        // A peer that speaks both, or only v3, pairs on v3.
+        // v3 is a security bump: left to the catalogue, a peer limited to v2 is below the floor.
+        var strict = CupriMarks.Negotiate(CupriMarks.Conjunction, classical);
+        Assert.False(strict.Accepted);
+        Assert.Equal(RejectReason.BelowFloor, strict.Reason);
+        Assert.False(CupriMarks.Negotiate(CupriMarks.Conjunction, classical, ConjunctionPolicy.PostQuantumOnly, now).Accepted);
+
+        // The bridge lowers the floor to 2, for as long as it lasts.
+        var bridged = CupriMarks.Negotiate(CupriMarks.Conjunction, classical, ConjunctionPolicy.Bridged, now);
+        Assert.True(bridged.Accepted);
+        Assert.Equal(2, (int)bridged.SelectedOrdinal);
+        Assert.False(CupriMarks.Negotiate(CupriMarks.Conjunction, classical, ConjunctionPolicy.BridgedUntil(now.AddHours(-1)), now).Accepted);
+
+        // A peer that speaks both, or only v3, pairs on v3 whatever the policy.
         Assert.Equal(3, (int)CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(2, 3)).SelectedOrdinal);
-        Assert.Equal(3, (int)CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(3, 3)).SelectedOrdinal);
+        Assert.Equal(3, (int)CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(3, 3), ConjunctionPolicy.Bridged, now).SelectedOrdinal);
     }
 
     [Fact]
@@ -50,7 +60,10 @@ public class CupriMarksTests
         var result = CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(1, 1));
         Assert.False(result.Accepted);
         Assert.Equal(RejectReason.PeerTooOld, result.Reason);
-        Assert.Equal(2, (int)CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(1, 2)).SelectedOrdinal);
+        Assert.Equal(2, (int)CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(1, 2), ConjunctionPolicy.Bridged, DateTimeOffset.UtcNow).SelectedOrdinal);
+
+        // No bridge reaches a buried version: the override floor cannot go below it.
+        Assert.False(CupriMarks.Negotiate(CupriMarks.Conjunction, OrdinalRange.Create(1, 1), ConjunctionPolicy.Bridged, DateTimeOffset.UtcNow).Accepted);
     }
 
     [Fact]

@@ -14,10 +14,8 @@ public sealed partial class CupriNode
         if (_options.Mode == ReachabilityMode.TorOnly || _options.CourierWebRtcTransport is null) return;
         if (ReferenceEquals(_options.WebRtcTransport, _options.CourierWebRtcTransport))
             throw new ArgumentException("Courier requires a separate WebRTC transport.");
-        // The node's own requirement applies to its Courier endpoint as it does to every other.
-        _courierBroker = new(_options.RequirePostQuantum
-            ? _options.CourierOptions with { RequirePostQuantum = true }
-            : _options.CourierOptions);
+        // The node's own handshake policy applies to its Courier endpoint as it does to every other.
+        _courierBroker = new(_options.CourierOptions with { ConjunctionPolicy = _options.ConjunctionPolicy });
         _courierTransport = _options.CourierWebRtcTransport;
         _courierTransport.ChannelAccepted += OnCourierVessel;
         await _courierTransport.StartAsync(_lifetime.Token).ConfigureAwait(false);

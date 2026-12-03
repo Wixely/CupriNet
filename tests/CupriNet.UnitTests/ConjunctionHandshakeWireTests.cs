@@ -6,6 +6,7 @@ using CupriNet.Alembic;
 using CupriNet.Codex;
 using CupriNet.Conjunction;
 using CupriNet.Core;
+using CupriNet.Marks;
 using CupriNet.Noise;
 using CupriNet.Vessel;
 using Xunit;
@@ -68,14 +69,51 @@ public class ConjunctionHandshakeWireTests
         var (client, server) = PipeVessel.Pair();
 
         var initiate = NoiseConjunction.InitiateAsync(
-            client, joiner, Network, suite, expectedPeer: host.Sigil, cancellationToken: cts.Token, requirePostQuantum: initiatorRequires);
-        var accept = NoiseConjunction.AcceptAsync(server, host, Network, suite, cts.Token, requirePostQuantum: responderRequires);
+            client, joiner, Network, suite, expectedPeer: host.Sigil, cancellationToken: cts.Token, policy: Policy(initiatorRequires));
+        var accept = NoiseConjunction.AcceptAsync(server, host, Network, suite, cts.Token, policy: Policy(responderRequires));
 
         Assert.Equal(3, (int)(await initiate).ConjunctionVersion);
         Assert.Equal(3, (int)(await accept).ConjunctionVersion);
 
         // An initiator that requires it sends the ML-KEM key alone.
         Assert.Equal(initiatorRequires ? KemKey : ClassicalKey + KemKey, client.Sent[0].Payload.Length);
+    }
+
+    private static ConjunctionPolicy Policy(bool requirePostQuantum)
+        => requirePostQuantum ? ConjunctionPolicy.PostQuantumOnly : ConjunctionPolicy.Bridged;
+
+    [Fact]
+    public void ABridge_LetsTheClassicalHandshakeIn_UntilItRunsOut()
+    {
+        var now = DateTimeOffset.UtcNow;
+        Assert.True(ConjunctionPolicy.Bridged.AllowsClassical(now));
+        Assert.True(ConjunctionPolicy.Bridged.AllowsClassical(now.AddYears(50)));
+        Assert.False(ConjunctionPolicy.PostQuantumOnly.AllowsClassical(now));
+
+        var until = ConjunctionPolicy.BridgedUntil(now.AddDays(30));
+        Assert.True(until.AllowsClassical(now));
+        Assert.False(until.AllowsClassical(now.AddDays(31)));
+    }
+
+    [Fact]
+    public async Task ABridgeThatHasRunOut_RefusesAClassicalOnlyPeer_AndStillTakesOneThatSpeaksBoth()
+    {
+        using var cts = new CancellationTokenSource(Timeout);
+        var suite = CryptoSuites.Secure();
+        var expired = ConjunctionPolicy.BridgedUntil(DateTimeOffset.UtcNow.AddDays(-1));
+
+        var (oldClient, oldServer) = PipeVessel.Pair();
+        await oldClient.SendAsync(0, new byte[ClassicalKey], cts.Token); // Noise_XX's first message
+        var failure = await Assert.ThrowsAsync<NoiseConjunctionException>(async () => await NoiseConjunction.AcceptAsync(
+            oldServer, NodeIdentity.Generate(suite), Network, suite, cts.Token, policy: expired));
+        Assert.Contains("requires the post-quantum", failure.Message);
+
+        var host = NodeIdentity.Generate(suite);
+        var (client, server) = PipeVessel.Pair();
+        var initiate = NoiseConjunction.InitiateAsync(client, NodeIdentity.Generate(suite), Network, suite, expectedPeer: host.Sigil, cancellationToken: cts.Token);
+        var accept = NoiseConjunction.AcceptAsync(server, host, Network, suite, cts.Token, policy: expired);
+        Assert.Equal(3, (int)(await initiate).ConjunctionVersion);
+        Assert.Equal(3, (int)(await accept).ConjunctionVersion);
     }
 
     [Fact]
@@ -128,7 +166,7 @@ public class ConjunctionHandshakeWireTests
         await client.SendAsync(0, new byte[ClassicalKey], cts.Token); // Noise_XX's first message
 
         var failure = await Assert.ThrowsAsync<NoiseConjunctionException>(async () => await NoiseConjunction.AcceptAsync(
-            server, NodeIdentity.Generate(suite), Network, suite, cts.Token, requirePostQuantum: true));
+            server, NodeIdentity.Generate(suite), Network, suite, cts.Token, policy: ConjunctionPolicy.PostQuantumOnly));
         Assert.Contains("requires the post-quantum", failure.Message);
         Assert.Empty(server.Sent); // it answers nothing
     }
@@ -142,7 +180,7 @@ public class ConjunctionHandshakeWireTests
         var (client, server) = PipeVessel.Pair();
 
         var initiate = NoiseConjunction.InitiateAsync(
-            client, NodeIdentity.Generate(suite), Network, suite, cancellationToken: cts.Token, requirePostQuantum: true);
+            client, NodeIdentity.Generate(suite), Network, suite, cancellationToken: cts.Token, policy: ConjunctionPolicy.PostQuantumOnly);
         // The peer reads the first 32 bytes of the ML-KEM key as an X25519 key and answers Noise_XX.
         var legacy = ClassicalOnlyPeer.RunAsync(server, initiator: false, suite, host, min: 2, max: 2, cts.Token);
 

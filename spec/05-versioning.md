@@ -26,7 +26,8 @@ supported       = the highest contiguous run of non-Buried ordinals ≥ buried_f
 ```
 
 An operator MAY lower `effective_floor` locally, but never below `buried_floor`. The reference implementation never
-does. An operator MAY also raise it: a node configured to require Conjunction v3 advertises `[3, 3]` (04 §4.2.1).
+does. The reference implementation lowers it in one place: a node's bridge sets the floor of `conjunction` to 2, with an
+optional expiry (04 §4.2).
 
 ## 5.2 Two patterns
 
@@ -77,9 +78,10 @@ SHA-256 = 9fe99fdf492f276fd40dfc05aad62f5a387b54829e91641cfd2d123ee350a3d6
 ## 5.4 Component registry
 
 Catalogue `"cuprinet"`. `conjunction` has two live versions. v1 is **Buried**. v2 is a **Security** bump, so the
-floor is 2. v3 (the ML-KEM-1024 handshake, 04 §4.2) is a **Functionality** bump and both are **Active**, so the
-advertised range is `[2, 3]`. v3 is deliberately not a Security bump: that would raise the floor to 3 and refuse
-every v2 peer. Two peers that share v3 always run it (04 §4.2.1). v2 is retired later by moving it to Buried
+floor was 2. v3 (the ML-KEM-1024 handshake, 04 §4.2) is a **Security** bump too, so the floor is 3. Both are
+**Active**, so the advertised range is `[2, 3]`, and a peer limited to v2 is refused as `BelowFloor` unless the
+node has a bridge: a floor override of 2, which may carry an expiry time. With the bridge a v2 peer is
+accepted; two peers that share v3 always run it (04 §4.2.1). v2 is retired for good by moving it to Buried
 (§5.5). `consecration` is at ordinal 2: v1 is **Buried** and v2 is a **Security** bump, so its range is `[2, 2]`
 and a v1 peer is refused as `PeerTooOld`.
 The five versioned signed documents — `intonation`, `decree`, `lan-presence`, `channel-descriptor` and

@@ -2,6 +2,7 @@ using CupriNet.Abstractions;
 using CupriNet.Alembic;
 using CupriNet.Conjunction;
 using CupriNet.Core;
+using CupriNet.Marks;
 using CupriNet.Rites;
 using CupriNet.Vessel;
 
@@ -32,7 +33,7 @@ public static class Pilgrimage
     /// <param name="network">The Concordium this Shrine belongs to; must match the host's.</param>
     /// <param name="suite">The crypto suite to run the handshake under.</param>
     /// <param name="enableToll">Whether the host demands the Toll before the handshake; must match the host's setting.</param>
-    /// <param name="requirePostQuantum">Refuse a host that speaks only the classical handshake (Conjunction v2).</param>
+    /// <param name="policy">Whether a host limited to the classical handshake (Conjunction v2) is accepted; null accepts one.</param>
     public static async Task<ShrineSession> OverVesselAsync(
         IVessel vessel,
         Sigil expectedSignet,
@@ -40,7 +41,7 @@ public static class Pilgrimage
         ICryptoSuite suite,
         bool enableToll = true,
         CancellationToken cancellationToken = default,
-        bool requirePostQuantum = false)
+        ConjunctionPolicy? policy = null)
     {
         ArgumentNullException.ThrowIfNull(vessel);
         RiteTransport.EnsureCarriesRiteFrames(vessel);
@@ -60,7 +61,7 @@ public static class Pilgrimage
             // that does not host it learns which site was wanted.
             var conjunction = await NoiseConjunction.InitiateAsync(
                 vessel, pilgrim, network, suite, expectedPeer: expectedSignet, cancellationToken: timed.Token,
-                target: expectedSignet, requirePostQuantum: requirePostQuantum).ConfigureAwait(false);
+                target: expectedSignet, policy: policy).ConfigureAwait(false);
             return new ShrineSession(conjunction.Vessel, suite);
         }
         catch

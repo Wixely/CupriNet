@@ -87,10 +87,13 @@ The browser's weak points are elsewhere:
   cut: a node that has not been upgraded keeps working with one that has.
 - **The best one both ends speak, always.** Two nodes that both speak the post-quantum version never settle for
   the classical one, and nothing on the path can make them.
-- **A node may require post-quantum.** It then refuses peers that are classical only. A node that speaks both
-  still connects to it. This is local configuration (`CupriNodeOptions.RequirePostQuantum`), not a protocol change.
-- **Phase-out is by CupriMark.** The classical version is retired by Burying its ordinal in a later release, once
-  enough of the network has moved.
+- **Post-quantum is the floor; a bridge keeps the classical one.** The post-quantum version is a CupriMark
+  Security bump, so a node left to itself refuses classical-only peers. A node carries a *bridge*, a CupriMark
+  floor override, to keep accepting them. The bridge is on by default (`ConjunctionPolicy.Bridged`).
+- **A node may drop the bridge.** It then refuses peers that are classical only (`ConjunctionPolicy.PostQuantumOnly`).
+  A node that speaks both still connects to it.
+- **Phase-out needs no release.** A bridge can carry an end date (`ConjunctionPolicy.BridgedUntil`). After it the
+  node behaves as if it had none. Retiring the classical version for good is still done by Burying its ordinal.
 - **No algorithm menu.** Each CupriMark version fixes its algorithms. What is negotiated is the version.
 
 A connection to a classical-only peer is exactly as exposed as it is today. Supporting both protects nothing on
@@ -114,7 +117,7 @@ the offer:
     it (96 bytes).
   - A responder that speaks v3 answers the ML-KEM key instead (1584 bytes).
   - The initiator tells which by the length of the answer.
-- A node that requires v3 sends the ML-KEM key alone, and refuses a 32-byte first message.
+- A node with no bridge sends the ML-KEM key alone, and refuses a 32-byte first message.
 
 Downgrade is stopped twice:
 
@@ -122,8 +125,8 @@ Downgrade is stopped twice:
 - Both version ranges are signed in the bindings. A node closes the connection if the two ranges share v3 but v2
   ran.
 
-`conjunction` v3 is a **Functionality** bump, not a Security one. A Security bump raises the floor and would refuse
-every v2 peer.
+`conjunction` v3 is a **Security** bump, so the catalogue's floor is 3. The bridge is the floor override that
+brings it back to 2. Negotiation, the downgrade check and the handshake a node offers all read the same policy.
 
 ### Handshake
 
@@ -171,7 +174,7 @@ still comes first, so no KEM work is done for an unverified source.
   AESGCM nonce layout). Add the KEM pattern next to XX. Keep XX and its cacophony known-answer test for the
   primitives, but no production caller uses XX any more.
 - `CupriNet.Conjunction`: drive the two-message pattern. The binding signs the 64-byte `h` under the v3 label.
-- `CupriNet.Marks`: `conjunction` v3 is a Functionality bump next to v2. Both are Active.
+- `CupriNet.Marks`: `conjunction` v3 is a Security bump next to v2. Both are Active. `ConjunctionPolicy` holds the bridge.
 - Tests: fixed-seed known-answer vectors for the new handshake in `spec/test-vectors/`, plus all existing
   Conjunction tests.
 - Spec: 02 §2.1 (add ML-KEM-1024, AES-256-GCM, SHA-512), 04 §4.2–4.3 (pattern, name, sizes, the v3 label), and
