@@ -11,7 +11,7 @@
 
   <!-- Package metadata (applied when a project opts into packing; see src/Directory.Build.props). -->
   <PropertyGroup>
-    <Version>0.7.1</Version>
+    <Version>0.8.0</Version>
     <Authors>Wixely</Authors>
     <Company>Wixely</Company>
     <Product>CupriNet</Product>
