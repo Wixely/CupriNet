@@ -302,7 +302,7 @@ This part of Phase 2 is for CNSA conformance, not because the current primitives
 - **Toll** cookie: HMAC-SHA-384, truncated as today. Tribute, routing-key and ARQ hashes move to SHA-384 with
   Phase 2's width change.
 
-### Watchword hardener: both allowed, chosen per channel
+### Watchword hardener: both allowed, chosen per channel — implemented
 
 CNSA 2.0 approves PBKDF2, not Argon2id. PBKDF2 is far cheaper to attack with GPUs, which makes offline Watchword
 guessing easier. Both are allowed until one is chosen.
@@ -326,8 +326,9 @@ CupriMark component `watchword`:
 - `.` is not a base64url character, so the tagged form is unambiguous, and existing Watchword strings keep their
   meaning.
 - Both ordinals are Functionality bumps, so the floor stays at 0, and a node accepts `[1, 2]`.
-- A new channel defaults to ordinal 2. Phase 2 moves the HKDF that follows the hardener to SHA-384, so every
-  channel's Ascendant moves at the cut either way.
+- A new channel still defaults to ordinal 1 (Argon2id): a node from before the mark cannot read a marked
+  Watchword, so the default moves to ordinal 2 only with the rest of Phase 2. That release also moves the HKDF
+  that follows the hardener to SHA-384, so every channel's Ascendant moves then either way.
 - **Once one hardener is chosen**, bury the other:
   - If PBKDF2 wins, bury ordinal 1.
   - If Argon2id wins, it needs a new ordinal 3: Burying is cumulative (`buried_floor` = highest Buried + 1), so

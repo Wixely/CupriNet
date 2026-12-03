@@ -8,14 +8,26 @@ holds by construction: no part of the protocol forwards streams 2–4. No field 
 
 ## 8.1 Watchword
 
-Text form: `Appellation "#" base64url(Obscuration)`.
+Text form: `Appellation "#" [ Hardener "." ] base64url(Obscuration)`.
 
 | Part | Rule |
 |---|---|
 | Appellation | normalised to Unicode NFC; non-empty; at most 256 UTF-16 code units; contains no `#`; case- and whitespace-sensitive |
+| Hardener | optional. A decimal ordinal of the `watchword` component ([05 §5.4](05-versioning.md)), `2` or above, with no leading zero. Absent means ordinal 1 |
 | Obscuration | 16–64 random bytes; written as unpadded base64url |
 
-Parsing splits on the **last** `#`. A name that still contains `#` is rejected.
+Parsing splits on the **last** `#`. A name that still contains `#` is rejected. What follows the `#` is split on
+its first `.`, if it has one; `.` is not a base64url character.
+
+| Ordinal | Hardener | Written as |
+|---|---|---|
+| 1 | Argon2id | `Appellation#Obscuration`. The mark `1.` MUST be rejected: the default has one spelling |
+| 2 | PBKDF2-HMAC-SHA-512 | `Appellation#2.Obscuration` |
+
+A receiver MUST reject a Watchword whose ordinal it does not accept (05 §5.2). The hardener is part of the
+channel: the same Appellation and Obscuration under another hardener is a different channel (§8.2). It is chosen
+by whoever creates the channel and cannot be negotiated between members, because it decides where the channel is
+found.
 
 *Reference:* `src/CupriNet.Arcanum/Watchword.cs:16-92`.
 
@@ -25,8 +37,11 @@ Parsing splits on the **last** `#`. A name that still contains `#` is rejected.
 ## 8.2 Key schedule
 
 ```
-materivane = Argon2id(password = UTF-8(NFC(Appellation)), salt = Obscuration,
-                      m = 65536 KiB, t = 3, p = 1, version = 0x13, L = 32)
+ordinal 1:  materivane = Argon2id(password = UTF-8(NFC(Appellation)), salt = Obscuration,
+                                  m = 65536 KiB, t = 3, p = 1, version = 0x13, L = 32)
+
+ordinal 2:  materivane = PBKDF2-HMAC-SHA-512(password = UTF-8(NFC(Appellation)), salt = Obscuration,
+                                             c = 600000, L = 32)
 
 subkey(label) = HKDF-SHA256(ikm = materivane, salt = "", info = label, L = 32)
 ```
@@ -38,7 +53,10 @@ subkey(label) = HKDF-SHA256(ikm = materivane, salt = "", info = label, L = 32)
 | ConcordKey | `cuprinet/arcanum/concord/v1` | Consecration and session-key derivation (§8.4) |
 | VeilKey | `cuprinet/arcanum/veil/v1` | derived but **unused** |
 
-The Argon2id parameters are fixed by the protocol. Changing them creates a different channel.
+The parameters of each hardener are fixed by the protocol. Changing them creates a different channel.
+
+PBKDF2 is far cheaper to attack with dedicated hardware than Argon2id, so a channel on ordinal 2 leans harder on
+the length of its Obscuration. It exists for deployments that may only use it.
 
 *Reference:* `src/CupriNet.Arcanum/ArcanumKeys.cs:39-58`, `src/CupriNet.Alembic.BouncyCastle/BouncyCastleSuite.cs:171-197`.
 

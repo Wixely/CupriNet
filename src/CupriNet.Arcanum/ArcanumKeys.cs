@@ -41,8 +41,15 @@ public sealed class ArcanumKeys
         ArgumentNullException.ThrowIfNull(watchword);
         ArgumentNullException.ThrowIfNull(suite);
 
-        // Crucible: memory-hard hardening of the Appellation under the Obscuration salt -> Materivane.
-        var materivane = suite.Passwords.Harden(
+        // Crucible: hardening of the Appellation under the Obscuration salt -> Materivane, by the hardener the
+        // Watchword names. Two hardeners make two unrelated channels out of the same name and salt.
+        var hardener = watchword.Hardener switch
+        {
+            WatchwordHardener.Argon2id => suite.Passwords,
+            WatchwordHardener.Pbkdf2 => suite.Pbkdf2,
+            _ => throw new ArgumentException("The Watchword names a hardener this build does not have.", nameof(watchword)),
+        };
+        var materivane = hardener.Harden(
             Encoding.UTF8.GetBytes(watchword.Appellation), watchword.Obscuration, KeyLength);
 
         // Transmutation: HKDF-expand the root into purpose-bound subkeys.

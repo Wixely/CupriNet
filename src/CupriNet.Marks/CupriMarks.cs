@@ -60,6 +60,9 @@ public static class CupriMarks
     /// <summary>The Ferryman (brokered hole-punch signalling between a relay and two NAT'd peers) message component.</summary>
     public const string Ferryman = "ferryman";
 
+    /// <summary>How a Watchword is hardened into its channel's root key. The ordinal is written in the Watchword.</summary>
+    public const string Watchword = "watchword";
+
     /// <summary>Bounded browser-to-browser WebRTC coordination, carried only on L1.</summary>
     public const string Courier = "courier";
     public const string CourierLinks = "courier-links";
@@ -184,6 +187,14 @@ public static class CupriMarks
         [
             // v1 — the relay routes on an Intonation: each a relay's Sigil and address plus the handle to ask for.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Active),
+        ]),
+        new Component(Watchword,
+        [
+            // v1 — Argon2id (64 MiB, t = 3, p = 1). A Watchword with no mark.
+            new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Active),
+            // v2 — PBKDF2-HMAC-SHA-512, 600,000 iterations. Neither is a security bump over the other: which to use
+            // is the channel creator's choice, and both stay acceptable until one is retired.
+            new ComponentVersion(2, BumpReason.Functionality, VersionStatus.Active),
         ]),
         new Component(Courier,
         [

@@ -17,7 +17,8 @@ only through a new CupriMark version of the component that uses them ([05](05-ve
 | Hash | SHA-256; SHA-512 in the Conjunction v3 handshake | 32 / 64 | `src/CupriNet.Alembic/BclPrimitives.cs` |
 | MAC | HMAC-SHA256 | 32 | `src/CupriNet.Conjunction/Toll.cs:99` |
 | KDF | HKDF-SHA256 (RFC 5869); HKDF-SHA512 in the Conjunction v3 handshake. An empty salt means HashLen zero bytes. `1 ≤ L ≤ 255 × HashLen` | — | `BclPrimitives.cs` |
-| Password hardening | Argon2id, version `0x13`, m = 65,536 KiB, t = 3, p = 1 | output length set by the caller | `BouncyCastleSuite.cs:171-197` |
+| Password hardening (Watchword ordinal 2) | PBKDF2-HMAC-SHA-512 (SP 800-132), 600,000 iterations | output length set by the caller | `src/CupriNet.Alembic/BclPrimitives.cs` (`Pbkdf2Hardener`) |
+| Password hardening (Watchword ordinal 1) | Argon2id, version `0x13`, m = 65,536 KiB, t = 3, p = 1 | output length set by the caller | `BouncyCastleSuite.cs:171-197` |
 
 In this specification, `HKDF(ikm, salt, info, L)` means HKDF-Extract-then-Expand with those arguments, over SHA-256
 unless stated.
