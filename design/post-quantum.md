@@ -257,6 +257,20 @@ Re-derive each count from a byte budget (design/transports-and-limits.md).
 **Cover traffic.** Effigy decoys are at most 512 B, but an authored Epistle would be about 7.3 kB. Raise the decoy
 size distribution to match, and update the note in `Conduit.cs:86-92`.
 
+**Courier** ([spec 12](../spec/12-courier.md)). It runs the Conjunction in three places (coordinator, client,
+direct peer session), so it has the v3 handshake already. Phase 2 has to change:
+
+- fixed Ed25519 sizes in the wire format:
+  - the reservation key (32) and signature (64);
+  - the link signature (64);
+  - the invitation's peer key (32);
+- the 32,768-character link cap: an invitation nests a signed broker link, and with the new Seal the two
+  signatures and keys alone exceed it. Invitations need the same short-link treatment as Intonations;
+- the handle, Tribute subject and DTLS binding, which hash with SHA-256.
+
+The DTLS fingerprint the direct session binds is the browser's own and stays SHA-256. That is acceptable: the
+binding only ties the session to one DTLS connection, and the session's secrecy comes from the Conjunction.
+
 **Versions.** Every signed document moves to a new ordinal, and its label moves with it. PeerRecord, AscensionLink
 and the rite author envelope gain a version field. The binding becomes format 3 with an ML-DSA key.
 
