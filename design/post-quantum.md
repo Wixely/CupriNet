@@ -2,7 +2,7 @@
 
 **This note moves CupriNet to a suite built only from CNSA 2.0 algorithms. Nothing in it depends on a classical
 public-key algorithm for confidentiality or authenticity. It lists every public-key use, says what the move breaks,
-and stages it in three hard cuts. The handshake goes first.**
+and stages it in two hard cuts. The handshake goes first.**
 
 > Status: proposal; nothing is implemented. The current primitives are in
 > [spec/02-cryptography.md](../spec/02-cryptography.md), the handshake in
@@ -17,10 +17,10 @@ hybrid**: a classical half would add bytes and code, and protect nothing.
 |---|---|---|---|
 | Key establishment | X25519 | **ML-KEM-1024** (FIPS 203) | 1 |
 | Signature (the Seal) | Ed25519 | **ML-DSA-87** (FIPS 204) | 2 |
-| AEAD | ChaCha20-Poly1305 | **AES-256-GCM** | 1 (Noise), 3 (Veil, at rest) |
-| Hash | SHA-256 | **SHA-384**; **SHA-512** inside Noise, which defines no SHA-384 | 1 (Noise), 2–3 (elsewhere) |
-| MAC / KDF | HMAC / HKDF-SHA256 | **HMAC / HKDF-SHA-384** | 2–3 |
-| Password hardening | Argon2id | **PBKDF2-HMAC-SHA-512** (SP 800-132) — *see open decision 2* | 3 |
+| AEAD | ChaCha20-Poly1305 | **AES-256-GCM** | 1 (Noise), 2 (Veil, at rest) |
+| Hash | SHA-256 | **SHA-384**; **SHA-512** inside Noise, which defines no SHA-384 | 1 (Noise), 2 (elsewhere) |
+| MAC / KDF | HMAC / HKDF-SHA256 | **HMAC / HKDF-SHA-384** | 2 |
+| Password hardening | Argon2id | **PBKDF2-HMAC-SHA-512** (SP 800-132); Argon2id still allowed, per channel (Phase 2) | 2 |
 | Catalogue / release signing | Ed25519 | ML-DSA-87; LMS (SP 800-208) optional | 2 |
 
 Library: `BouncyCastle.Cryptography` **2.6.2**, already pinned, ships managed ML-KEM (`MLKem*`), ML-DSA
@@ -75,7 +75,7 @@ The browser's weak points are elsewhere:
    - an async AEAD seam over WebCrypto; or
    - a constant-time (bitsliced) managed AES-GCM.
 
-   *See open decision 3.* ChaCha20 does not have this problem, which is the cost of CNSA's AES requirement in a
+   *See open decision 1.* ChaCha20 does not have this problem, which is the cost of CNSA's AES requirement in a
    browser.
 
 ## Principles
@@ -142,7 +142,9 @@ still comes first, so no KEM work is done for an unverified source.
 - Spec: 02 §2.1 (add ML-KEM-1024, AES-256-GCM, SHA-512), 04 §4.2–4.3 (pattern, name, sizes, the v3 label), and
   05 §5.4.
 
-## Phase 2 — post-quantum Seal (ML-DSA-87)
+## Phase 2 — post-quantum Seal (ML-DSA-87) and symmetric layer
+
+One hard cut: the Seal and the symmetric layer both re-issue state that users hold, so they go together.
 
 This makes identities and signed documents unforgeable. It is the larger phase, because a Seal's public key is
 embedded in documents, links and identities.
@@ -216,24 +218,52 @@ forgeable, so **every identity is re-established**:
 
 This is the same as Release B, at a larger scale.
 
-## Phase 3 — symmetric layer
+### Symmetric layer
 
-This is for CNSA conformance, not because the current primitives are weak.
+This part of Phase 2 is for CNSA conformance, not because the current primitives are weak.
 
 - **Consecration v3, Veil and rites:** HKDF-SHA-384 and AES-256-GCM. The Veil's random 96-bit nonces are within
   GCM's 2³² messages-per-key bound, because a Veil key lives for one rite and direction in one Consecration.
-- **Watchword:** the hardener, see open decision 2.
+- **Watchword hardener:** see below.
 - **At rest:** `AeadDataProtector` moves to AES-256-GCM. A stored blob carries no algorithm tag today, so add a
   one-byte format prefix and re-encrypt existing stores on first open.
 - **Toll** cookie: HMAC-SHA-384, truncated as today. Tribute, routing-key and ARQ hashes move to SHA-384 with
   Phase 2's width change.
 
+### Watchword hardener: both allowed, chosen per channel
+
+CNSA 2.0 approves PBKDF2, not Argon2id. PBKDF2 is far cheaper to attack with GPUs, which makes offline Watchword
+guessing easier. Both are allowed until one is chosen.
+
+**The choice cannot be negotiated per connection.** The hardener's output is the root of the channel's keys,
+including its Ascendant: the overlay location and the ChannelId. Two members who harden the same Watchword
+differently derive different channels and never find each other. The hardener is therefore a property of the
+**channel**:
+
+- it is chosen by its creator, like the Watchword's strength;
+- it is carried inside the Watchword;
+- it is checked by CupriMark's **accepted** pattern (05 §5.2), the way a document's version is.
+
+CupriMark component `watchword`:
+
+| Ordinal | Bump | Hardener | Text form |
+|---|---|---|---|
+| 1 | Functionality | Argon2id, m = 64 MiB, t = 3, p = 1 (unchanged) | `Appellation#Obscuration` (today's form) |
+| 2 | Functionality | PBKDF2-HMAC-SHA-512, 600,000 iterations | `Appellation#2.Obscuration` |
+
+- `.` is not a base64url character, so the tagged form is unambiguous, and existing Watchword strings keep their
+  meaning.
+- Both ordinals are Functionality bumps, so the floor stays at 0, and a node accepts `[1, 2]`.
+- A new channel defaults to ordinal 2. Phase 2 moves the HKDF that follows the hardener to SHA-384, so every
+  channel's Ascendant moves at the cut either way.
+- **Once one hardener is chosen**, bury the other:
+  - If PBKDF2 wins, bury ordinal 1.
+  - If Argon2id wins, it needs a new ordinal 3: Burying is cumulative (`buried_floor` = highest Buried + 1), so
+    burying 2 would also bury 1.
+  - Either way, channels on the buried hardener must be re-created.
+
 ## Open decisions
 
-1. **Phases 2 and 3 in one cut?** Both re-issue state that users hold, so combining them saves one disruption.
-2. **Argon2id or PBKDF2.** CNSA 2.0 and FIPS approve PBKDF2, not Argon2id. PBKDF2 is far cheaper to attack with
-   GPUs, so offline Watchword guessing gets easier. Options:
-   - follow CNSA (PBKDF2-HMAC-SHA-512 at a high iteration count); or
-   - keep Argon2id as a documented deviation.
-3. **Browser AES-GCM:** an async AEAD seam over WebCrypto, or a constant-time managed AES-GCM. Either way it lives
+1. **Browser AES-GCM:** an async AEAD seam over WebCrypto, or a constant-time managed AES-GCM. Either way it lives
    in the browser suite, so it does not block Phase 1 on native nodes.
+2. **Which hardener wins** (above).
