@@ -95,8 +95,8 @@ public static class CupriMarks
             // v3 — the transport handshake is one ephemeral ML-KEM-1024 exchange over AES-256-GCM and SHA-512, in
             // place of Noise_XX over X25519. Buried: its binding was signed by an Ed25519 key alone.
             new ComponentVersion(3, BumpReason.Security, VersionStatus.Buried),
-            // v4 — the identity binding is made with the composite Seal (Ed25519 and ML-DSA-87), and a Sigil is the
-            // SHA-384 of that key. A security bump, and a new identity for every node: nothing earlier is negotiable.
+            // v4 — the handshake exchanges keys with ML-KEM-1024 and X25519 together, the identity binding is made
+            // with the composite Seal (Ed25519 and ML-DSA-87), and a Sigil is the SHA-384 of that key. A security bump, and a new identity for every node: nothing earlier is negotiable.
             new ComponentVersion(4, BumpReason.Security, VersionStatus.Active),
         ]),
         new Component(Consecration,

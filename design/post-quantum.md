@@ -1,7 +1,7 @@
 # CupriNet post-quantum cryptography — design
 
-**CupriNet runs on a suite built from CNSA 2.0 algorithms. Nothing in it depends on a classical public-key
-algorithm alone for confidentiality or authenticity. This note records what the suite is, why it is shaped the way
+**CupriNet runs on a suite built from CNSA 2.0 algorithms, each public-key one paired with a classical one. Nothing
+in it depends on either kind alone for confidentiality or authenticity. This note records what the suite is, why it is shaped the way
 it is, and what moving to it cost.**
 
 > Status: implemented. The wire formats are in [spec/](../spec/README.md): the primitives in
@@ -12,7 +12,7 @@ it is, and what moving to it cost.**
 
 | Role | Algorithm | Before |
 |---|---|---|
-| Key establishment | **ML-KEM-1024** (FIPS 203) | X25519 |
+| Key establishment | **ML-KEM-1024** (FIPS 203) and X25519, both mixed into the keys | X25519 |
 | Signature (the Seal) | **ML-DSA-87** (FIPS 204) and Ed25519, as one key | Ed25519 |
 | AEAD | **AES-256-GCM** | ChaCha20-Poly1305 |
 | Hash | **SHA-384**; SHA-512 inside the handshake | SHA-256 |
@@ -39,35 +39,52 @@ Three places still use something else, each because it is not ours to change:
 The symmetric primitives were not broken by that assumption. They changed because CNSA 2.0 names AES-256 and
 SHA-384/512.
 
+## Both, everywhere
+
+Every public-key operation is done twice over, once with a post-quantum algorithm and once with a classical one,
+and the result needs both:
+
+- the handshake's session keys take the ML-KEM-1024 secret **and** the X25519 secret;
+- a signature is valid only if its ML-DSA-87 half **and** its Ed25519 half verify.
+
+A combined scheme is as strong as its stronger half. So this costs nothing if classical cryptography is broken,
+and it is what stands if a flaw is found in ML-KEM, ML-DSA or their implementations, all of which are new. The
+price is about 250 bytes per connection and under a millisecond of work a side. It is also why the suite cannot
+be called CNSA 2.0 alone: X25519 and Ed25519 are not CNSA algorithms. They are additions to it, never substitutes.
+
 ## The handshake (Conjunction v4)
 
-One ephemeral ML-KEM-1024 exchange, driving the symmetric state of the Noise framework:
+An ephemeral X25519 exchange and an ephemeral ML-KEM-1024 exchange together, in the shape of Noise's
+hybrid-forward-secrecy extension:
 
 ```
-CupriNet_KEMNN_MLKEM1024_AESGCM_SHA512
+Noise_NNhfs_25519+MLKEM1024_AESGCM_SHA512
 
-  -> e          initiator: a fresh ML-KEM-1024 encapsulation key (1568 B)
-  <- ekem       responder: the ciphertext it encapsulated to that key (1568 B), and a tag (16 B)
+  -> e, e1          initiator: a fresh X25519 key (32 B) and ML-KEM-1024 encapsulation key (1568 B)
+  <- e, ee, ekem1   responder: its X25519 key (32 B), the DH of the two, and the sealed KEM ciphertext (1584 B)
 ```
 
 - The handshake has no static keys and authenticates nobody. Each side then signs the handshake hash with its
   Seal. Someone in the middle holds two sessions with two different hashes, so a signature carried from one to
   the other fails. This is the same argument the old Noise_XX handshake rested on, without its per-connection
   "static" keys, which authenticated nothing.
-- **Forward secrecy:** the KEM key pair is made per connection and discarded after use.
+- **Forward secrecy:** both key pairs are made per connection and discarded after use.
+- An all-zero X25519 secret is refused. A low-order key would otherwise make the classical half contribute
+  nothing while appearing to.
 - **Tested against:** NIST's ACVP vectors for ML-KEM-1024; the cacophony vector for
   `Noise_XX_25519_AESGCM_SHA512`, which exercises the same hash, key truncation, nonce layout and split; and a
   generated vector for the handshake itself in `spec/test-vectors/04-conjunction.json`.
 
 ### What happened to the classical handshake
 
-For one release (0.8.0) the Conjunction spoke both: v3 was this handshake and v2 was Noise_XX over X25519, with a
-CupriMark floor override to keep v2 acceptable. The first message carried both offers, and two nodes that shared
-v3 always ran it.
+For one release (0.8.0) the Conjunction spoke two handshakes: v3 exchanged keys with ML-KEM-1024 alone and v2 was
+Noise_XX over X25519 alone, with a CupriMark floor override to keep v2 acceptable. The first message carried both
+offers, and two nodes that shared v3 always ran it. That is a different thing from v4, which is one handshake
+using both algorithms at once.
 
 That was removed with the new Seal. A node from before it cannot verify the new identity, whatever handshake is
-offered, so a peer limited to Noise_XX has no way to pair. Keeping the second handshake would have kept a
-downgrade surface for nobody's benefit. v1 to v3 are Buried.
+offered, so a peer limited to Noise_XX has no way to pair. Keeping a second, classical-only handshake would have
+kept a downgrade surface for nobody's benefit. v1 to v3 are Buried.
 
 ## The Seal
 

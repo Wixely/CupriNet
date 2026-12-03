@@ -24,7 +24,7 @@ section where it helps; this set states only *what* goes on the wire and what a 
 | 1 | [01-encoding.md](01-encoding.md) | Codex: integers, lengths, strings, byte arrays, frame codec | Draft |
 | 2 | [02-cryptography.md](02-cryptography.md) | Alembic: primitives, sizes, domain separation | Draft |
 | 3 | [03-transport.md](03-transport.md) | Vessel: TCP framing, stream multiplexing, reliable UDP, DataChannel | Draft |
-| 4 | [04-conjunction.md](04-conjunction.md) | Toll cookie, transport handshake (ML-KEM-1024), identity binding, first contact | Draft |
+| 4 | [04-conjunction.md](04-conjunction.md) | Toll cookie, transport handshake (ML-KEM-1024 with X25519), identity binding, first contact | Draft |
 | 5 | [05-versioning.md](05-versioning.md) | CupriMark version negotiation and lifecycle | Draft |
 | 6 | [06-identity-and-documents.md](06-identity-and-documents.md) | Sigil, signed documents, Intonation links, Summons | Draft |
 | 7 | [07-overlay.md](07-overlay.md) | Concordance (L1): peer table, gossip, discovery, advertisements, Tribute | Draft |
@@ -75,7 +75,7 @@ The reference implementation uses a ceremonial vocabulary. This specification us
 | **Codex** | the binary encoding primitives used by every structure |
 | **Alembic** | the cryptographic primitive suite (an abstraction seam over concrete algorithms) |
 | **Toll** | stateless pre-handshake anti-DoS cookie |
-| **Conjunction** | first-contact handshake: an ML-KEM-1024 exchange plus identity binding |
+| **Conjunction** | first-contact handshake: an ML-KEM-1024 and X25519 key exchange plus identity binding |
 | **CupriMark** | per-component version negotiation and retirement |
 | **Seal** | a long-term signing key: a composite of an Ed25519 key and an ML-DSA-87 key |
 | **Sigil** | a node's long-term pseudonymous identity on the overlay: the SHA-384 of its Seal public key |

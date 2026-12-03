@@ -3,55 +3,67 @@ using CupriNet.Alembic;
 namespace CupriNet.Noise;
 
 /// <summary>
-/// The CupriNet_KEMNN_MLKEM1024_AESGCM_SHA512 handshake: one ephemeral ML-KEM-1024 exchange driving Noise's
-/// symmetric state.
+/// The Noise_NNhfs_25519+MLKEM1024_AESGCM_SHA512 handshake: an ephemeral X25519 exchange and an ephemeral
+/// ML-KEM-1024 exchange together, in the shape of Noise's hybrid-forward-secrecy extension.
 ///
 /// <code>
-///   -> e       the initiator's fresh encapsulation key
-///   &lt;- ekem    the ciphertext the responder encapsulated to it; the shared secret is mixed into the key
+///   -> e, e1          the initiator's fresh X25519 key and ML-KEM-1024 encapsulation key
+///   &lt;- e, ee, ekem1   the responder's X25519 key; the DH of the two; the ciphertext it encapsulated to e1
 /// </code>
 ///
-/// Neither side has a static key, so this authenticates nobody: it gives two parties a forward-secret encrypted
-/// channel and a handshake hash that covers everything either of them sent. Whoever needs to know who is on the
-/// other end signs that hash afterwards. Drive it with one <see cref="WriteMessage"/> and one
+/// Both shared secrets are mixed into the keys, so reading the session takes breaking X25519 and ML-KEM both:
+/// it stands if either does. Neither side has a static key, so this authenticates nobody. It gives two parties a
+/// forward-secret encrypted channel and a handshake hash that covers everything either of them sent; whoever needs
+/// to know who is on the other end signs that hash afterwards. Drive it with one <see cref="WriteMessage"/> and one
 /// <see cref="ReadMessage"/> per side; when complete, call <see cref="Split"/> for the transport ciphers.
 /// </summary>
 public sealed class NoiseKemHandshakeState
 {
     /// <summary>The protocol name. It is shorter than the hash, so the initial handshake hash is the name, zero-padded.</summary>
-    public const string ProtocolName = "CupriNet_KEMNN_MLKEM1024_AESGCM_SHA512";
+    public const string ProtocolName = "Noise_NNhfs_25519+MLKEM1024_AESGCM_SHA512";
 
     private const int MessageCount = 2;
+    private const int TagSize = 16;
 
+    private readonly IKeyAgreement _dh;
     private readonly IKem _kem;
     private readonly NoiseSymmetricState _symmetric;
     private readonly bool _initiator;
-    private readonly Func<(byte[] DecapsulationKey, byte[] EncapsulationKey)> _generateEphemeral;
+    private readonly Func<(byte[] PrivateKey, byte[] PublicKey)> _generateEphemeral;
+    private readonly Func<(byte[] DecapsulationKey, byte[] EncapsulationKey)> _generateKemEphemeral;
     private readonly Func<byte[], (byte[] Ciphertext, byte[] SharedSecret)> _encapsulate;
 
+    private byte[]? _ephemeralPrivate;
     private byte[]? _decapsulationKey;
+    private byte[]? _remoteEphemeral;
     private byte[]? _remoteEncapsulationKey;
     private int _messageIndex;
 
     /// <summary>Creates a handshake for the given role.</summary>
     /// <param name="ephemeralFactory">
-    /// Source of the initiator's key pair. Leave null in production (uses the suite's secure generator);
+    /// Source of the initiator's ML-KEM key pair. Leave null in production (uses the suite's secure generator);
     /// tests inject a fixed pair to reproduce known-answer vectors.
     /// </param>
     /// <param name="encapsulate">
     /// The responder's encapsulation. Leave null in production (uses the suite's, with fresh randomness);
     /// tests inject a deterministic one to reproduce known-answer vectors.
     /// </param>
+    /// <param name="agreementFactory">
+    /// Source of this side's X25519 key pair. Leave null in production; tests inject a fixed pair.
+    /// </param>
     public NoiseKemHandshakeState(
         ICryptoSuite suite, bool initiator,
         ReadOnlyMemory<byte> prologue = default,
         Func<(byte[] DecapsulationKey, byte[] EncapsulationKey)>? ephemeralFactory = null,
-        Func<byte[], (byte[] Ciphertext, byte[] SharedSecret)>? encapsulate = null)
+        Func<byte[], (byte[] Ciphertext, byte[] SharedSecret)>? encapsulate = null,
+        Func<(byte[] PrivateKey, byte[] PublicKey)>? agreementFactory = null)
     {
         ArgumentNullException.ThrowIfNull(suite);
+        _dh = suite.Agreement;
         _kem = suite.Kem;
         _initiator = initiator;
-        _generateEphemeral = ephemeralFactory ?? _kem.Generate;
+        _generateEphemeral = agreementFactory ?? _dh.Generate;
+        _generateKemEphemeral = ephemeralFactory ?? _kem.Generate;
         _encapsulate = encapsulate ?? (key => _kem.Encapsulate(key));
         _symmetric = new NoiseSymmetricState(NoiseAlgorithms.For(suite, NoiseCiphers.AesGcmSha512), ProtocolName);
         _symmetric.MixHash(prologue.Span); // empty by default
@@ -66,17 +78,25 @@ public sealed class NoiseKemHandshakeState
         EnsureTurn(writing: true);
         var buffer = new List<byte>();
 
+        // e
+        var ephemeral = _generateEphemeral();
+        _ephemeralPrivate = ephemeral.PrivateKey;
+        buffer.AddRange(ephemeral.PublicKey);
+        _symmetric.MixHash(ephemeral.PublicKey);
+
         if (_initiator)
         {
-            // -> e
-            var ephemeral = _generateEphemeral();
-            _decapsulationKey = ephemeral.DecapsulationKey;
-            buffer.AddRange(ephemeral.EncapsulationKey);
-            _symmetric.MixHash(ephemeral.EncapsulationKey);
+            // e1
+            var kemEphemeral = _generateKemEphemeral();
+            _decapsulationKey = kemEphemeral.DecapsulationKey;
+            buffer.AddRange(_symmetric.EncryptAndHash(kemEphemeral.EncapsulationKey)); // no key yet: in the clear
         }
         else
         {
-            // <- ekem
+            // ee
+            MixAgreement();
+
+            // ekem1
             byte[] ciphertext, secret;
             try
             {
@@ -87,8 +107,7 @@ public sealed class NoiseKemHandshakeState
                 throw new NoiseException("The peer's encapsulation key is not a valid ML-KEM-1024 key.");
             }
 
-            buffer.AddRange(ciphertext);
-            _symmetric.MixHash(ciphertext);
+            buffer.AddRange(_symmetric.EncryptAndHash(ciphertext));
             _symmetric.MixKey(secret);
         }
 
@@ -101,27 +120,36 @@ public sealed class NoiseKemHandshakeState
     public byte[] ReadMessage(ReadOnlySpan<byte> message)
     {
         EnsureTurn(writing: false);
-        int offset;
+
+        // e
+        var offset = _dh.PublicKeySize;
+        if (message.Length < offset)
+            throw new NoiseException("Handshake message is too short for the ephemeral key.");
+        _remoteEphemeral = message[..offset].ToArray();
+        _symmetric.MixHash(_remoteEphemeral);
 
         if (_initiator)
         {
-            // <- ekem
-            offset = _kem.CiphertextSize;
-            if (message.Length < offset)
+            // ee
+            MixAgreement();
+
+            // ekem1
+            var sealedLength = _kem.CiphertextSize + TagSize;
+            if (message.Length < offset + sealedLength)
                 throw new NoiseException("Handshake message is too short for the KEM ciphertext.");
-            var ciphertext = message[..offset];
-            _symmetric.MixHash(ciphertext);
+            var ciphertext = _symmetric.DecryptAndHash(message.Slice(offset, sealedLength));
+            offset += sealedLength;
             _symmetric.MixKey(_kem.Decapsulate(_decapsulationKey, ciphertext));
             _decapsulationKey = null; // used once; forward secrecy rests on forgetting it
         }
         else
         {
-            // -> e
-            offset = _kem.EncapsulationKeySize;
-            if (message.Length < offset)
+            // e1
+            var keyLength = _kem.EncapsulationKeySize;
+            if (message.Length < offset + keyLength)
                 throw new NoiseException("Handshake message is too short for the encapsulation key.");
-            _remoteEncapsulationKey = message[..offset].ToArray();
-            _symmetric.MixHash(_remoteEncapsulationKey);
+            _remoteEncapsulationKey = _symmetric.DecryptAndHash(message.Slice(offset, keyLength)); // no key yet: in the clear
+            offset += keyLength;
         }
 
         var payload = _symmetric.DecryptAndHash(message[offset..]);
@@ -140,6 +168,29 @@ public sealed class NoiseKemHandshakeState
         var send = _initiator ? first : second;
         var receive = _initiator ? second : first;
         return new NoiseTransport(send, receive, remoteStaticPublicKey: [], _symmetric.HandshakeHash);
+    }
+
+    /// <summary>
+    /// Mixes the X25519 secret of the two ephemeral keys into the chaining key. An all-zero secret is what a
+    /// low-order public key produces whatever the private key: it would add nothing while seeming to, so it is refused.
+    /// </summary>
+    private void MixAgreement()
+    {
+        byte[] secret;
+        try
+        {
+            secret = _dh.Agree(_ephemeralPrivate!, _remoteEphemeral!);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+        {
+            // The provider refuses such a key itself; it is the same failure whoever notices it.
+            throw new NoiseException("The peer's X25519 key gives an all-zero shared secret.");
+        }
+
+        if (secret.AsSpan().IndexOfAnyExcept((byte)0) < 0)
+            throw new NoiseException("The peer's X25519 key gives an all-zero shared secret.");
+        _symmetric.MixKey(secret);
+        _ephemeralPrivate = null; // used once
     }
 
     private void EnsureTurn(bool writing)

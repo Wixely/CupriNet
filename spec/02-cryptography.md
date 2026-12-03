@@ -10,7 +10,8 @@ only through a new CupriMark version of the component that uses them ([05](05-ve
 | Role | Algorithm | Sizes | Reference |
 |---|---|---|---|
 | Signature ("Seal") | composite: Ed25519, pure (RFC 8032, no context, no prehash), together with ML-DSA-87 (FIPS 204), pure, empty context, hedged | private key 64 · public key 2624 · signature 4691 (§2.1.1) | `src/CupriNet.Alembic.BouncyCastle/BouncyCastleSuite.cs` (`Ed25519MLDsa87Seal`); `ISealScheme` in `src/CupriNet.Alembic/CryptoPrimitives.cs` |
-| Key encapsulation | ML-KEM-1024 (FIPS 203) | encapsulation key 1568 · ciphertext 1568 · shared secret 32 | `BouncyCastleSuite.cs` (`MLKem1024`) |
+| Key encapsulation (Conjunction) | ML-KEM-1024 (FIPS 203) | encapsulation key 1568 · ciphertext 1568 · shared secret 32 | `BouncyCastleSuite.cs` (`MLKem1024`) |
+| Key agreement (Conjunction) | X25519 (RFC 7748) | private 32 · public 32 · shared 32 | `BouncyCastleSuite.cs` (`X25519KeyAgreement`) |
 | AEAD | AES-256-GCM (SP 800-38D) | key 32 · nonce 12 · tag 16; output = ciphertext ‖ tag | `BouncyCastleSuite.cs` (`Aes256GcmAead`) |
 | Hash | SHA-384; SHA-512 in the Conjunction handshake | 48 / 64 | `src/CupriNet.Alembic/BclPrimitives.cs` |
 | Short hash | the leading bytes of SHA-384, where a value has a fixed field of 32 bytes or fewer | 32 or fewer | `src/CupriNet.Abstractions/ShortDigest.cs` (the 32-byte form) |
@@ -22,12 +23,16 @@ only through a new CupriMark version of the component that uses them ([05](05-ve
 In this specification, `HKDF(ikm, salt, info, L)` means HKDF-Extract-then-Expand with those arguments, over SHA-384
 unless stated.
 
-The Conjunction has one handshake ([04 §4.2](04-conjunction.md)). It and the transport it sets up use ML-KEM-1024,
-AES-256-GCM and SHA-512. Every layer above the transport uses SHA-384, HKDF-SHA-384 and AES-256-GCM.
+The Conjunction has one handshake ([04 §4.2](04-conjunction.md)). It exchanges keys twice over, with ML-KEM-1024
+and with X25519, and mixes both secrets into the session: the session stands if either does. It and the transport
+it sets up use AES-256-GCM and SHA-512. Every layer above the transport uses SHA-384, HKDF-SHA-384 and AES-256-GCM.
 
-The protocol does not use X25519, ChaCha20-Poly1305 or `Noise_XX`. The reference implementation keeps X25519 and
-`Noise_XX` only to run published Noise test vectors, and ChaCha20-Poly1305 only for those vectors and to open data
-stored by an earlier build.
+Public-key cryptography is paired in the same way throughout: the handshake's key exchange is ML-KEM-1024 with
+X25519, and the Seal is ML-DSA-87 with Ed25519 (§2.1.1). Neither classical algorithm is ever used alone.
+
+The protocol does not use ChaCha20-Poly1305 or `Noise_XX`. The reference implementation keeps `Noise_XX` only to
+run published Noise test vectors, and ChaCha20-Poly1305 only for those vectors and to open data stored by an
+earlier build.
 
 The protocol does not use SHA-256, with two exceptions. The DTLS certificate fingerprint of a WebRTC endpoint is
 SHA-256: it is the browser's ([11 §11.7](11-traversal.md)). The digest CupriMark computes for its negotiation
@@ -53,6 +58,8 @@ Both halves sign the same message bytes. ML-DSA is used in pure mode with an emp
 - An implementation MUST NOT accept an AEAD ciphertext whose tag fails to verify, and MUST NOT release any
   plaintext from it.
 - AES-GCM is used only with a 256-bit key, a 96-bit nonce and a 128-bit tag.
+- An X25519 shared secret that is all zero MUST be treated as a failure. A low-order public key produces one
+  whatever the private key is.
 - An ML-KEM encapsulator MUST reject an encapsulation key that is not exactly 1568 bytes or that fails the
   FIPS 203 §7.2 modulus check. A decapsulator MUST reject a ciphertext that is not exactly 1568 bytes. It MUST NOT
   signal any other failure: a ciphertext that was altered yields an unrelated secret (implicit rejection).
@@ -62,8 +69,8 @@ Both halves sign the same message bytes. ML-DSA is used in pure mode with an emp
 > Independent implementations will disagree on edge cases unless the spec pins a rule set. Proposal: RFC 8032
 > §5.1.7 with canonical `S` required and small-order `A` rejected.
 >
-> **Resolved (OI-02.2):** an all-zero X25519 output was not explicitly rejected. The protocol no longer uses
-> X25519.
+> **Resolved (OI-02.2):** an all-zero X25519 output was not explicitly rejected. It now is: a handshake whose
+> X25519 secret is all zero is a handshake failure (04 §4.2).
 
 ## 2.3 Identities derived from keys
 

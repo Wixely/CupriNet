@@ -162,7 +162,7 @@ These need a docs fix, not a protocol decision.
 | OI-08.3 | `f434add`; aborting on a frame from another stream is the rule (buffering is the sender's affair) |
 | OI-09.3 | `78f4056`, `1507a86`; Attestations carry the author envelope |
 | OI-04.4 | no handshake payload is defined; a receiver refuses any |
-| OI-02.2 | the protocol no longer uses X25519 |
+| OI-02.2 | an all-zero X25519 secret is a handshake failure |
 
 ## Partly fixed
 

@@ -19,9 +19,9 @@ public sealed class NoiseConjunctionException(string message) : Exception(messag
 public sealed record NoiseConjunctionResult(NoiseVessel Vessel, Sigil PeerSigil, byte[] PeerSealPublicKey, ushort ConjunctionVersion);
 
 /// <summary>
-/// Establishes a forward-secure, mutually-authenticated transport with a peer. An ephemeral ML-KEM-1024
-/// exchange (<see cref="NoiseKemHandshakeState"/>) negotiates an encrypted session; then each side proves its
-/// long-term identity by signing the handshake hash with its Seal. Because the hash covers the encapsulation key,
+/// Establishes a forward-secure, mutually-authenticated transport with a peer. An ephemeral ML-KEM-1024 exchange
+/// and an ephemeral X25519 exchange together (<see cref="NoiseKemHandshakeState"/>) negotiate an encrypted session; then each side proves its
+/// long-term identity by signing the handshake hash with its Seal. Because the hash covers both sides' keys,
 /// the ciphertext and the whole transcript, that signature ties the node's Sigil to this specific session — a
 /// relay/MITM cannot transplant it. The returned <see cref="NoiseVessel"/> encrypts all subsequent frames, so every
 /// layer above (Consecration, the rites) rides an encrypted transport.

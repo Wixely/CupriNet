@@ -11,8 +11,8 @@ stream 0:
       │                                             │
       │◀──────────── Toll challenge ─────────────── │   §4.1  cleartext, if the Toll is enabled
       │ ───────────── Toll echo ──────────────────▶ │
-      │ ───────────── msg 1 (1568 B) ─────────────▶ │   §4.2  cleartext transport handshake:
-      │◀──────────── msg 2 (1584 B) ─────────────── │         two messages
+      │ ───────────── msg 1 (1600 B) ─────────────▶ │   §4.2  cleartext transport handshake:
+      │◀──────────── msg 2 (1632 B) ─────────────── │         two messages
       │                 ── Split ──                 │         all later frames encrypted (03 §3.5)
       │ ───────────── identity binding ───────────▶ │   §4.3
       │◀──────────── identity binding | refusal ─── │
@@ -87,32 +87,42 @@ R MUST close the connection unless all of the following hold:
 There is one handshake, that of Conjunction v4. It does not authenticate anything durable: it gives the two ends a
 forward-secret encrypted channel and a handshake hash `h`. **Identity comes only from §4.3.**
 
-It is one ephemeral ML-KEM-1024 exchange, driving the symmetric state of the Noise Protocol Framework (revision 34,
-§5). Each message is the whole payload of one stream-0 frame.
+It exchanges keys twice over: an ephemeral X25519 exchange and an ephemeral ML-KEM-1024 exchange, in the shape of
+the Noise hybrid-forward-secrecy extension (`hfs`) applied to the `NN` pattern. Both secrets are mixed into the
+keys, so the session is read only by breaking both. Each message is the whole payload of one stream-0 frame.
 
 | Parameter | Value |
 |---|---|
-| Protocol name | `CupriNet_KEMNN_MLKEM1024_AESGCM_SHA512` (38 bytes) |
-| Pattern | `-> e` · `<- ekem` |
+| Protocol name | `Noise_NNhfs_25519+MLKEM1024_AESGCM_SHA512` (41 bytes) |
+| Pattern | `-> e, e1` · `<- e, ee, ekem1` |
+| DH | X25519 (02 §2.1) |
 | KEM | ML-KEM-1024 (02 §2.1) |
 | Cipher | AES-256-GCM. Nonce = 32 zero bits ‖ the 64-bit counter, **big-endian** (Noise §12.3) |
 | Hash | SHA-512, so `HASHLEN` = 64. HKDF is HKDF-SHA512. A cipher key is the first 32 bytes of its 64-byte HKDF output (Noise §5.2) |
 | Prologue | empty |
 | Handshake payloads | empty, in both messages |
 
-The name is not a registered Noise protocol name: Noise defines no KEM patterns. The tokens are processed as
-follows, with `MixHash`, `MixKey`, `EncryptAndHash` and `Split` exactly as Noise defines them.
+`MLKEM1024` is not a registered Noise KEM name. The tokens are processed as follows, with `MixHash`, `MixKey`,
+`EncryptAndHash`, `DecryptAndHash` and `Split` exactly as Noise defines them (revision 34, §5).
 
-Initialisation follows Noise §5.2: the name is 38 bytes, which is at most `HASHLEN`, so `h` is the name padded with
+Initialisation follows Noise §5.2: the name is 41 bytes, which is at most `HASHLEN`, so `h` is the name padded with
 zero bytes to 64 bytes, and `ck = h`. Then `MixHash(prologue)` with the empty prologue.
 
-| Message | Direction | Processing | Bytes |
-|---|---|---|---|
-| 1 | I → R | I generates an ML-KEM-1024 key pair `(dk, ek)`. Sends `ek`. `MixHash(ek)`. Then `EncryptAndHash(empty)`, which adds nothing, as no key is set | 1568 |
-| 2 | R → I | R computes `(ct, ss) = Encapsulate(ek)`. Sends `ct`. `MixHash(ct)`, `MixKey(ss)`. Then `EncryptAndHash(empty)`, a 16-byte tag | 1568 + 16 = 1584 |
+| Message | Direction | Token | Processing | Bytes |
+|---|---|---|---|---|
+| 1 | I → R | `e` | I generates an X25519 key pair. Sends the public key. `MixHash` of it | 32 |
+| | | `e1` | I generates an ML-KEM-1024 key pair `(dk, ek)`. Sends `EncryptAndHash(ek)`, which is `ek` itself, as no key is set | 1568 |
+| | | payload | `EncryptAndHash(empty)`, which adds nothing | 0 |
+| 2 | R → I | `e` | R generates an X25519 key pair. Sends the public key. `MixHash` of it | 32 |
+| | | `ee` | `MixKey(X25519(own private key, peer public key))` | 0 |
+| | | `ekem1` | R computes `(ct, ss) = Encapsulate(ek)`. Sends `EncryptAndHash(ct)`. Then `MixKey(ss)` | 1568 + 16 |
+| | | payload | `EncryptAndHash(empty)`, a 16-byte tag | 16 |
 
-On reading message 2, I computes `ss = Decapsulate(dk, ct)`, performs the same `MixHash(ct)` and `MixKey(ss)`, and
-verifies the tag. I MUST discard `dk` once it has done so.
+Message 1 is 1600 bytes and message 2 is 1632.
+
+On reading message 2, I performs the same `MixHash` and the same `MixKey` for `ee`, opens `ct` with
+`DecryptAndHash`, computes `ss = Decapsulate(dk, ct)`, performs `MixKey(ss)`, and verifies the final tag. I MUST
+discard `dk` and its X25519 private key once it has done so.
 
 After message 2, both sides call Split:
 
@@ -121,9 +131,10 @@ After message 2, both sides call Split:
 
 A receiver MUST close the connection when:
 
-- message 1 is shorter than 1568 bytes, or message 2 is shorter than 1584 bytes;
+- message 1 is shorter than 1600 bytes, or message 2 is shorter than 1632 bytes;
+- the X25519 secret is all zero (02 §2.2);
 - `ek` fails the ML-KEM input check (02 §2.2);
-- the tag of message 2 does not verify;
+- either tag of message 2 does not verify;
 - either message carries a payload, that is, any bytes beyond those in the table.
 
 A known-answer vector is in [`test-vectors/04-conjunction.json`](test-vectors/04-conjunction.json). The symmetric
@@ -138,8 +149,9 @@ others. Such a party holds two sessions with two different handshake hashes. Eac
 a binding carried from one session to the other fails to verify.
 
 Conjunction v1, v2 and v3 are Buried ([05 §5.4](05-versioning.md)). v1 and v2 ran
-`Noise_XX_25519_ChaChaPoly_SHA256`. v3 ran this same handshake, but its binding was signed by an Ed25519 key alone.
-A node on any of them fails at the first length check or at the binding.
+`Noise_XX_25519_ChaChaPoly_SHA256`, over X25519 alone. v3 exchanged keys with ML-KEM-1024 alone, and its binding
+was signed by an Ed25519 key alone. A node on any of them fails at the first length check, at the first tag, or at
+the binding.
 
 > **Resolved (OI-04.4):** received handshake payloads used to be decrypted and discarded, and message 1 accepted
 > trailing bytes, which were mixed into `h`. No handshake payload is defined, and a receiver rejects any.

@@ -15,8 +15,8 @@ namespace CupriNet.UnitTests;
 /// </summary>
 public class ConjunctionHandshakeWireTests
 {
-    private const int KemKey = 1568;
-    private const int KemAnswer = 1584;
+    private const int FirstMessage = 32 + 1568;            // an X25519 key and an ML-KEM-1024 encapsulation key
+    private const int SecondMessage = 32 + 1568 + 16 + 16; // an X25519 key, the sealed ciphertext, the payload's tag
 
     private static readonly Concordium Network = new("example.chat");
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
@@ -41,17 +41,17 @@ public class ConjunctionHandshakeWireTests
         Assert.Equal(4, (int)hostResult.ConjunctionVersion);
         Assert.Equal(64, joinerResult.Vessel.HandshakeHash.Length);
 
-        // -> e (1568), then the initiator's binding; <- ekem ‖ tag (1584), then the responder's binding.
+        // -> e, e1 (1600), then the initiator's binding; <- e, ee, ekem1 (1632), then the responder's binding.
         Assert.Equal(2, client.Sent.Count);
         Assert.Equal(2, server.Sent.Count);
-        Assert.Equal(KemKey, client.Sent[0].Payload.Length);
-        Assert.Equal(KemAnswer, server.Sent[0].Payload.Length);
+        Assert.Equal(FirstMessage, client.Sent[0].Payload.Length);
+        Assert.Equal(SecondMessage, server.Sent[0].Payload.Length);
         Assert.All(client.Sent.Concat(server.Sent), frame => Assert.Equal(0, frame.StreamId));
     }
 
     [Theory]
     [InlineData(32)]    // the first message of Noise_XX, which Conjunction v1 and v2 opened with
-    [InlineData(1600)]  // that message carrying an ML-KEM key, which a v3 node that spoke both opened with
+    [InlineData(1568)]  // an ML-KEM key alone, which a v3 node that spoke nothing else opened with
     public async Task Responder_RefusesTheFirstMessageOfARetiredHandshake(int length)
     {
         using var cts = new CancellationTokenSource(Timeout);
