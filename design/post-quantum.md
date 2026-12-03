@@ -11,14 +11,15 @@ goes first.**
 
 ## Target suite
 
-The design assumes every classical public-key algorithm is broken. The new suite is therefore **pure post-quantum,
-not hybrid**: a classical half would add bytes and code, and protect nothing. It runs **alongside** the classical
-suite (see *Principles*).
+The design assumes every classical public-key algorithm is broken. Key establishment in the new suite is
+therefore **pure post-quantum**: a classical half would add bytes and code, and protect nothing. The Seal is the
+exception. It keeps an Ed25519 key next to the ML-DSA one, because a node has one identity covering both (see
+Phase 2). The new suite runs **alongside** the classical one (see *Principles*).
 
 | Role | Today | Target (CNSA 2.0) | Phase |
 |---|---|---|---|
 | Key establishment | X25519 | **ML-KEM-1024** (FIPS 203) | 1 |
-| Signature (the Seal) | Ed25519 | **ML-DSA-87** (FIPS 204) | 2 |
+| Signature (the Seal) | Ed25519 | **ML-DSA-87** (FIPS 204), with Ed25519 alongside in the same Seal | 2 |
 | AEAD | ChaCha20-Poly1305 | **AES-256-GCM** | 1 (Noise), 2 (Veil, at rest) |
 | Hash | SHA-256 | **SHA-384**; **SHA-512** inside Noise, which defines no SHA-384 | 1 (Noise), 2 (elsewhere) |
 | MAC / KDF | HMAC / HKDF-SHA256 | **HMAC / HKDF-SHA-384** | 2 |
@@ -178,22 +179,40 @@ still comes first, so no KEM work is done for an unverified source.
 
 ## Phase 2 — post-quantum Seal (ML-DSA-87) and symmetric layer
 
-One release: the Seal and the symmetric layer both re-issue state that users hold, so they go together. Like
-Phase 1 it must run alongside the classical protocol, which this section does not yet design (open decision 3).
+One release: the Seal and the symmetric layer both re-issue state that users hold, so they go together.
 
 This makes identities and signed documents unforgeable. It is the larger phase, because a Seal's public key is
 embedded in documents, links and identities.
 
 ### Construction
 
-- **Seal = ML-DSA-87**, in pure mode with an empty context, over `label ‖ 0x00 ‖ body` (02 §2.4).
-- Sizes: public key **2592 B**, signature **4627 B**. The private key is stored as its 32-byte seed.
-- **Sigil = SHA-384(public key), 48 bytes.**
+**One identity covers both keys.** A Seal is an Ed25519 key *and* an ML-DSA-87 key, and the Sigil is the hash of
+the two together. There is no separate classical identity and post-quantum identity. This points the network one
+way: post-quantum is where everything ends up, so the identity is built for it from the start.
+
+- **Seal** = Ed25519 key ‖ ML-DSA-87 key. Public key 32 + 2592 = **2624 B**. The private key is stored as two
+  32-byte seeds.
+- **Signature** = Ed25519 signature ‖ ML-DSA-87 signature, 64 + 4627 = **4691 B**. Each half signs the same
+  `label ‖ 0x00 ‖ body` (02 §2.4); ML-DSA in pure mode with an empty context.
+  - A verifier MUST check both halves. The signature then holds as long as either algorithm does, which also
+    covers a flaw found in ML-DSA or its implementation.
+- **Sigil = SHA-384(Ed25519 key ‖ ML-DSA-87 key), 48 bytes.**
   - `Sigil.Size` and everything sized from it change: routing keys, the Litany, relay routes, Shrine address
     blocks, the Consecration transcript, the target tag.
   - A Bech32 fingerprint becomes 89 characters (`cupri1` + 77 + 6), just inside BIP-173's 90.
   - The Ferryman handle stays a 16-byte truncation.
 - **Every Sigil changes value.**
+
+**What this means for older nodes.** A node from before Phase 2 computes a Sigil from an Ed25519 key alone and
+cannot verify the new one. So the identity is not something two versions can speak side by side, the way the
+handshake is: every node has to be on a build that understands the new Seal before it can pair with one that
+uses it. Coexistence in Phase 2 is therefore limited to:
+
+- the handshake, where v2 and v3 stay side by side as in Phase 1;
+- the Watchword hardener, where both are allowed.
+
+If the Ed25519 half is retired later, the Seal's layout changes again and so does every Sigil. Keeping it costs
+96 bytes per key and signature pair, so it should simply stay.
 
 ### What breaks
 
@@ -252,8 +271,7 @@ post-quantum identity is therefore established afresh**:
 - channel owners issue new ownership chains;
 - Ferryman reservations are made again.
 
-The classical identity keeps working with classical peers for as long as the classical protocol is spoken. How a
-node carries both is open decision 3.
+There is no classical identity to fall back to: the one Seal covers both keys (see *Construction*).
 
 ### Symmetric layer
 
@@ -304,10 +322,3 @@ CupriMark component `watchword`:
 1. **Browser AES-GCM:** an async AEAD seam over WebCrypto, or a constant-time managed AES-GCM. Either way it lives
    in the browser suite, so it does not block Phase 1 on native nodes.
 2. **Which hardener wins** (above).
-3. **How the two Seals coexist.** A node's identity is the hash of its Seal's public key, so an Ed25519 Seal and an
-   ML-DSA Seal are two different Sigils. For a node to be reachable by both kinds of peer, it needs one of these:
-   - two identities, each published in its own documents, with peers linking them where they hold both; or
-   - one identity that commits to both keys (Sigil = hash of both), which classical-only peers cannot verify.
-
-   Signed documents have the same question: a document can carry one signature or both. This decides the shape of
-   Phase 2 and should be settled first.
