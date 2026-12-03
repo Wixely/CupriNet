@@ -32,6 +32,7 @@ section where it helps; this set states only *what* goes on the wire and what a 
 | 9 | [09-rites.md](09-rites.md) | Veil, Epistle, Vigil, Conduit, Reliquary | Draft |
 | 10 | [10-shrines.md](10-shrines.md) | Signet, Pilgrimage, Oracle, Auspice, Relic | Draft |
 | 11 | [11-traversal.md](11-traversal.md) | LAN discovery, NAT-PMP, hole punching, Ferryman, Tor, WebRTC | Draft |
+| 12 | [12-courier.md](12-courier.md) | Bounded browser offer/answer coordination, reservations and broker privacy | Draft |
 | — | [open-issues.md](open-issues.md) | Every ambiguity, code/doc mismatch and undecided point found so far | Living |
 | — | [test-vectors/](test-vectors/README.md) | Byte-exact vectors generated from the reference implementation | Started (04) |
 

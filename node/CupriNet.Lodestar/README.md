@@ -3,8 +3,8 @@
 A **Lodestar** is a headless CupriNet node whose only job is to *keep the network alive*. It runs the
 Layer‑1 **Concordance** overlay — gossiping, answering discovery/referrals, and carrying channel
 **advertisements** (metadata *about* channels) — but it **never holds a channel session itself**. No Layer‑2
-content ever flows through a Lodestar; the project doesn't even reference the channel (`Arcanum`) assembly, so
-that guarantee is structural, not just conventional.
+content ever flows through a Lodestar. The optional Courier broker exchanges a finite set of typed connection
+parameters; it exposes no content-forwarding operation.
 
 > *A Lodestar is the fixed point Wayfarers route by — always lit, always reachable.*
 
@@ -70,6 +70,25 @@ The node then only connects to and accepts from those ranges (the fence does not
 and from repeated `--seed <link>` / `--seed=<link>` command‑line arguments.
 
 ## Running it
+
+### Browser-to-browser coordination
+
+Courier is disabled by default. Enable `EnableCourier` and forward `CourierPort` (UDP, default 43821).
+This uses a separate socket from the ordinary browser entry point. The node writes a signed,
+purpose-bound advertisement to `courier.link` when `WriteSelfLink` is enabled. With `EnableWeb`,
+`GET /courier.json` returns `{ "link": "cuprinet://courier/..." }` on the clearnet HTTP face only.
+The link expires; refresh it before issuing invitations. Serve HTTP through your existing HTTPS proxy.
+
+For address discovery, set `CourierStunServers` to an explicit array of `stun:host:port` endpoints,
+or enable `EnableStunDiscovery` and forward `StunPort` (UDP, default 3478). The latter runs a bounded
+STUN Binding service and advertises it using `PublicHost`. Both services apply the subnet fence.
+STUN is address discovery only; it does not relay messages. TURN is unsupported.
+
+Environment settings are `CUPRINET_LODESTAR_EnableCourier`, `CUPRINET_LODESTAR_CourierPort`,
+`CUPRINET_LODESTAR_CourierStunServers__0`, `CUPRINET_LODESTAR_EnableStunDiscovery` and
+`CUPRINET_LODESTAR_StunPort`. Courier and STUN listeners and advertisements are suppressed in
+`TorOnly` mode. Review the [metadata exposure and client consent](../../design/browser-peers.md)
+before enabling them on a public node. No running public service is updated by building this branch.
 
 ### Console (Windows or Ubuntu)
 

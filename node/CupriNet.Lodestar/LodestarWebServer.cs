@@ -35,6 +35,8 @@ public sealed class LodestarWebServer
 
     /// <summary>The status page's own <c>.onion</c> address, once published — shown on the clearnet page so operators can find it.</summary>
     public string? TorPageAddress { get; set; }
+    /// <summary>Explicit clearnet-only Courier advertisement. Never exposed through the Tor face.</summary>
+    public Func<string>? CourierLink { get; set; }
 
     public LodestarWebServer(
         LodestarLinkProvider links, CupriNode node, string network, int refreshSeconds,
@@ -108,6 +110,9 @@ public sealed class LodestarWebServer
         var path = context.Request.Url?.AbsolutePath ?? "/";
         switch (path)
         {
+            case "/courier.json" when !overTor && _clearnetFace != LinkTransports.OnionOnly && CourierLink is not null:
+                await WriteAsync(context, 200, "application/json; charset=utf-8", JsonSerializer.Serialize(new { link = CourierLink() })).ConfigureAwait(false);
+                break;
             case "/":
             case "/index.html":
                 await WriteAsync(context, 200, "text/html; charset=utf-8", Page).ConfigureAwait(false);

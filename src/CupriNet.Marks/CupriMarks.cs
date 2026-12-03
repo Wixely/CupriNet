@@ -60,6 +60,11 @@ public static class CupriMarks
     /// <summary>The Ferryman (brokered hole-punch signalling between a relay and two NAT'd peers) message component.</summary>
     public const string Ferryman = "ferryman";
 
+    /// <summary>Bounded browser-to-browser WebRTC coordination, carried only on L1.</summary>
+    public const string Courier = "courier";
+    public const string CourierLinks = "courier-links";
+    public const string CourierPeer = "courier-peer";
+
     /// <summary>The RelayRoute (how to reach a node through a Ferryman, published in an Intonation) block component.</summary>
     public const string RelayRoute = "relay-route";
 
@@ -181,6 +186,12 @@ public static class CupriMarks
             // v1 — the relay routes on an Intonation: each a relay's Sigil and address plus the handle to ask for.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Active),
         ]),
+        new Component(Courier,
+        [
+            new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Active),
+        ]),
+        new Component(CourierLinks, [new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Active)]),
+        new Component(CourierPeer, [new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Active)]),
         new Component(Conduit,
         [
             // v1 — the raw duplex frames a Pilgrim and a Shrine exchange under an application's own ProtocolId.
