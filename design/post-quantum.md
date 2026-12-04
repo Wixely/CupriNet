@@ -190,7 +190,8 @@ managed code, which brings ML-KEM and ML-DSA with it.
    neither, so there it falls back to table-based AES and GHASH, which leak through cache timing. A browser
    suite needs either an async AEAD seam over WebCrypto's AES-GCM, or a constant-time managed AES-GCM. ChaCha20
    did not have this problem; it is the cost of AES in a browser.
-2. **ML-KEM and ML-DSA in a browser** have not been run on the WebAssembly runtime, and their speed there is
-   unmeasured.
+2. **Speed on a phone.** The suite runs in a browser: Nodestar's browser tests complete the handshake and verify
+   the Seal in Chromium, and its WebAssembly probe times a visit's public-key work at a few milliseconds on a
+   desktop CPU. Nothing has been measured on a phone.
 3. **Which hardener stays**, if only one is to.
 4. **The node's table** holds 2000 records at about 7 kB each. Whether that should shrink is undecided.
