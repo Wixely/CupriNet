@@ -186,6 +186,71 @@ public class SummonsTests
     }
 
     [Fact]
+    public void ASummons_SaysWhatIsHosted_InTheApplicationsOwnWords()
+    {
+        // Not a site: a game lobby. CupriNet has no list of what can be hosted, so the name and the lobby id are
+        // the application's, and come back as they went in.
+        var lobby = new Summons
+        {
+            Network = new Concordium("games.example"),
+            Kind = SummonsKind.Shrine,
+            Sigil = Signet.Generate(CryptoSuites.Secure()).Sigil,
+            Beacons = [new Beacon(EndpointKind.Manual, "203.0.113.7", 43822)],
+            Service = "lobby/chess",
+            Extras = [new SummonsExtra(200, [9, 9, 9]), new SummonsExtra(Summons.FirstApplicationTag, "room 12"u8.ToArray())],
+        };
+
+        var uri = lobby.ToUri();
+        Assert.True(uri.Length < 400, $"{uri.Length} characters");
+        Assert.True(Summons.TryParse(uri, out var parsed));
+        Assert.Equal("lobby/chess", parsed.Service);
+        Assert.Null(parsed.WebRtc);
+        // In ascending order of tag, whatever order they were given in.
+        Assert.Equal([Summons.FirstApplicationTag, 200], parsed.Extras.Select(e => e.Tag));
+        Assert.Equal("room 12"u8.ToArray(), parsed.Extras[0].Data);
+        Assert.Equal(uri, parsed.ToUri());
+
+        // The tags CupriNet reads are set by name, a tag is used once, and a name has a length.
+        Assert.Throws<CupriNet.Codex.CodexFormatException>(() => (lobby with { Extras = [new SummonsExtra(1, [])] }).ToUri());
+        Assert.Throws<CupriNet.Codex.CodexFormatException>(() => (lobby with { Extras = [new SummonsExtra(130, []), new SummonsExtra(130, [])] }).ToUri());
+        Assert.Throws<CupriNet.Codex.CodexFormatException>(() => (lobby with { Service = new string('x', Summons.MaxServiceBytes + 1) }).ToUri());
+    }
+
+    [Fact]
+    public void ATagNotKnown_IsKept_AndIsNoReasonToRefuseTheLink()
+    {
+        static string Uri(params (byte Tag, byte[] Data)[] extras)
+        {
+            var w = new CupriNet.Codex.CodexWriter();
+            w.WriteByte(2);
+            w.WriteString("example.chat");
+            w.WriteByte((byte)SummonsKind.Node);
+            w.WriteBytes(new byte[Sigil.Size]);
+            BeaconCodec.Write(w, [], Summons.MaxBeacons);
+            w.WriteVarUInt((ulong)extras.Length);
+            foreach (var (tag, data) in extras)
+            {
+                w.WriteByte(tag);
+                w.WriteBytes(data);
+            }
+
+            return Summons.Prefix + System.Buffers.Text.Base64Url.EncodeToString(w.ToArray());
+        }
+
+        // Tag 9 is one a later build might define. This one does not know it, and follows the link anyway.
+        Assert.True(Summons.TryParse(Uri((2, "irc"u8.ToArray()), (9, [1, 2, 3])), out var parsed));
+        Assert.Equal("irc", parsed.Service);
+        Assert.Equal(9, Assert.Single(parsed.Extras).Tag);
+
+        // Out of order, twice, not UTF-8, or a WebRTC block with something after it: malformed, and refused.
+        Assert.False(Summons.TryParse(Uri((9, []), (2, "irc"u8.ToArray())), out _));
+        Assert.False(Summons.TryParse(Uri((9, []), (9, [])), out _));
+        Assert.False(Summons.TryParse(Uri((2, [0xFF, 0xFE])), out _));
+        Assert.False(Summons.TryParse(Uri((1, [1, 2, 3])), out _));
+        Assert.False(Summons.TryParse(Uri((200, new byte[Summons.MaxExtraBytes + 1])), out _));
+    }
+
+    [Fact]
     public async Task ASite_IsVisitedThroughItsSummons_WhichNamesTheSiteAndNotTheNode()
     {
         using var cts = new CancellationTokenSource(Timeout);

@@ -206,7 +206,16 @@ base64url is RFC 4648 §5, unpadded. The prefix is case-sensitive.
 | kind | `u8` | `0` = a node, `1` = a Shrine. Absent in version 1, which names a node |
 | sigil | `bytes<len>` | 48 bytes: the node's Sigil, or the Shrine's Signet Sigil (its `cupri1…` address) |
 | beacons | beacon list (§6.3) | ≤ 4, encoded as the Intonation's beacon list is |
-| webrtc | `u8` lead byte | `0x00` = absent; otherwise the WebRTC endpoint block (§6.4.3) starting with its version. Absent in version 1, with no lead byte |
+| extras | `varuint` count, then per entry `u8` tag and `bytes<len>` data | ≤ 8 entries, in strictly ascending order of tag. Absent in version 1, with no count |
+
+The tagged fields:
+
+| Tag | Data | Notes |
+|---|---|---|
+| 1 | the WebRTC endpoint block (§6.4.3), starting with its version | ≤ 512 bytes |
+| 2 | service: UTF-8 | ≤ 64 bytes. The application's own name for what is hosted |
+| 3–127 | | reserved for this specification. ≤ 512 bytes |
+| 128–255 | | the application's own. ≤ 512 bytes. This specification defines none and never will |
 
 A receiver MUST reject a Summons when:
 
@@ -215,19 +224,30 @@ A receiver MUST reject a Summons when:
 - `kind` is neither 0 nor 1;
 - `sigil` is not 48 bytes;
 - it carries more than 4 beacons;
-- the WebRTC endpoint block is malformed or of a version not accepted;
+- it carries more than 8 tagged fields, or their tags are not strictly ascending;
+- a tagged field is longer than its limit;
+- the WebRTC endpoint block is malformed, of a version not accepted, or does not fill its field;
+- the service is not valid UTF-8;
 - bytes follow the last field.
+
+A receiver MUST NOT reject a Summons for a tag it does not know. It keeps or ignores the field.
 
 A Summons is not signed. Whoever follows one MUST refuse it if `network` is not its own, and MUST pin the
 Conjunction to the Sigil it names (04 §4.3.4 step 6). That pin is its only authentication: an altered Summons
-either names a different Seal or names addresses where that Seal is not found. The WebRTC endpoint block is
-unsigned with the rest. A false DTLS fingerprint gets an attacker a DataChannel and nothing more, because the
+either names a different Seal or names addresses where that Seal is not found. The tagged fields are unsigned
+with the rest. A false DTLS fingerprint gets an attacker a DataChannel and nothing more, because the
 Conjunction over it fails the pin.
 
 **A node (kind 0).** Following it pairs with the node. A beacon is an address of the node, as on an Intonation.
 
 **A Shrine (kind 1).** Following it is a Pilgrimage ([10](10-shrines.md)) pinned to `sigil`. A Summons names a
 node or a Shrine and never both, so that a Shrine's link does not tie it to the node that hosts it.
+
+A Shrine is anything hosted under a Signet, and what it serves is not this specification's to list: a site, a
+chat server, a game lobby. The **service** field is where a link says which, in the application's own words, and
+tags 128–255 carry whatever else the application wants in the link (a room, a lobby id, a path). There is no
+registry of either. An application that follows a link SHOULD refuse one whose service it does not serve, and say
+so. Neither field is authentication: whatever answers still has to be the Seal the link names.
 
 - A beacon's port is where Pilgrims are served over TCP at that host. Port `0` says they are not; a follower
   MUST NOT dial it over TCP.

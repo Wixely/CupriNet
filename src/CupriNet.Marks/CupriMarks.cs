@@ -206,8 +206,9 @@ public static class CupriMarks
         [
             // v1 — a network name, a Sigil and up to four beacons. Not signed: the Conjunction pins the Sigil.
             new ComponentVersion(1, BumpReason.Functionality, VersionStatus.Active),
-            // v2 — a kind byte says whether the Sigil is a node's or a Shrine's, and a WebRTC endpoint may follow
-            // the beacons. v1 stays accepted: it reads as a node with no endpoint.
+            // v2 — a kind byte says whether the Sigil is a node's or a Shrine's, and tagged fields follow the
+            // beacons: a WebRTC endpoint, the application's name for what is hosted, and the application's own.
+            // v1 stays accepted: it reads as a node with none of them.
             new ComponentVersion(2, BumpReason.Functionality, VersionStatus.Active),
         ]),
         new Component(RelayRoute,

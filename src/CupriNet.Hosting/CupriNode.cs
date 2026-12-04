@@ -235,11 +235,15 @@ public sealed partial class CupriNode : IAsyncDisposable
     /// code. It names the Shrine and <b>not this node</b>, so handing it out ties the two together no more than
     /// the addresses in it already do. One link per site, for a node hosting several.
     ///
+    /// <para>A Shrine need not be a site. <paramref name="service"/> is the application's own name for what this
+    /// one serves (see <see cref="Summons.Service"/>), and anything more it wants in the link goes in
+    /// <see cref="Summons.Extras"/>: <c>node.Summon(signet, service: "lobby") with { Extras = [...] }</c>.</para>
+    ///
     /// <para>Each address carries the port of <see cref="ListenForPilgrims"/>, or 0 when Pilgrims are not served
     /// over TCP; a browser needs only the host, and dials the WebRTC endpoint there. An onion address is left out:
     /// the onion service forwards to the node's own port, which answers as the node and not as the Shrine.</para>
     /// </summary>
-    public Summons Summon(Signet shrine, LinkTransports transports = LinkTransports.All)
+    public Summons Summon(Signet shrine, LinkTransports transports = LinkTransports.All, string? service = null)
     {
         ArgumentNullException.ThrowIfNull(shrine);
         if (!HostsShrine(shrine))
@@ -260,11 +264,13 @@ public sealed partial class CupriNode : IAsyncDisposable
             Sigil = shrine.Sigil,
             Beacons = beacons,
             WebRtc = transports == LinkTransports.OnionOnly ? null : WebRtcEndpointToAdvertise,
+            Service = service,
         };
     }
 
-    /// <summary>Renders <see cref="Summon(Signet, LinkTransports)"/> as its <c>cuprinet://summon/…</c> URL.</summary>
-    public string SummonUri(Signet shrine, LinkTransports transports = LinkTransports.All) => Summon(shrine, transports).ToUri();
+    /// <summary>Renders <see cref="Summon(Signet, LinkTransports, string)"/> as its <c>cuprinet://summon/…</c> URL.</summary>
+    public string SummonUri(Signet shrine, LinkTransports transports = LinkTransports.All, string? service = null)
+        => Summon(shrine, transports, service).ToUri();
 
     private Intonation Intone(
         TimeSpan lifetime, DateTimeOffset now, LinkTransports transports, byte[]? petition, Sigil? shrineOverride)

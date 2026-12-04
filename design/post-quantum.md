@@ -128,6 +128,12 @@ other carries the node's Sigil, so it is the same size, and following it is a vi
 node hosting the site is not in it: a visit never shows the node, and a link carrying both would tie them
 together for everyone who saw it.
 
+What is hosted there is not CupriNet's to list. A Shrine is anything under a key of its own, a site or a chat
+server or a game lobby, and a Summons has a free-text **service** field for the application's own name for it,
+and tagged fields the application owns for anything else. There is no registry, as there is none for the raw
+session rite. Everything after the addresses is a tagged field, the WebRTC endpoint among them, so a reader
+skips what it does not know and the next addition needs no new version.
+
 **LAN presence.** A signed announcement would be a seven-kilobyte broadcast. It is now a Sigil and a port,
 unsigned, in one small datagram. A dial pins the Sigil, so a forged announcement can waste a dial and nothing
 more, which a replayed signed one could do too.
