@@ -170,7 +170,7 @@ With `EnableWeb=true` (and the web port published, e.g. `-p 8080:8080`) the node
 a tiny JSON endpoint — no manual reload, no client-side libraries — and the link is **cached** (regenerated at most
 once per `WebRefreshSeconds`, not on every request). It is **HTTP only** by design; terminate TLS with a reverse
 proxy (nginx/Caddy/Traefik) if you want HTTPS. The QR is rendered server-side (pure-managed, no native deps). It
-holds the node's short link (a Summons: its fingerprint and addresses), because the signed link shown as text is
+holds the node's short link (a Summons: its fingerprint, addresses and WebRTC parameters), because the signed link shown as text is
 several kilobytes and does not fit a QR code. Either one connects to this node.
 
 Set `WebDebug=true` to add a **debug panel** that breaks down exactly what fields go into the minted Intonation

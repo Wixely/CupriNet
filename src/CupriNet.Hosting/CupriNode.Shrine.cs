@@ -554,4 +554,34 @@ public sealed partial class CupriNode
         return await Pilgrimage.OverVesselAsync(vessel, expectedSignet, Network, Suite, _options.EnableToll, cancellationToken)
             .ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Follows a <see cref="Summons"/> that names a Shrine: dials each address it gives for Pilgrims over TCP and
+    /// makes the Pilgrimage, pinned to the address it names. Nothing in a Summons is signed; the pin is the whole
+    /// of its authentication. A Summons whose addresses all carry port 0 serves browsers only, and is refused here.
+    /// </summary>
+    public async Task<ShrineSession> PilgrimageAsync(Summons summons, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(summons);
+        if (summons.Network != Network)
+            throw new CupriNodeException("This link is for a different network (Concordium).");
+        if (summons.Kind != SummonsKind.Shrine)
+            throw new CupriNodeException("This link names a node, not a site (a Shrine). Pair with it using ConjoinAsync instead of visiting.");
+
+        var candidates = summons.Beacons.Where(b => b.Kind != EndpointKind.Onion && b.Port is > 0 and <= 65535).ToList();
+        if (candidates.Count == 0)
+            throw new CupriNodeException("This link gives no address where the site is served over TCP; it can only be opened from a browser.");
+
+        Exception? last = null;
+        foreach (var beacon in candidates)
+        {
+            IVessel vessel;
+            try { vessel = await DialTcpAsync(beacon, cancellationToken).ConfigureAwait(false); }
+            catch (Exception ex) { last = ex; continue; } // candidate unreachable — try the next
+            try { return await PilgrimageOverVesselAsync(vessel, summons.Sigil, cancellationToken).ConfigureAwait(false); }
+            catch (Exception ex) { last = ex; } // the seam disposed the vessel; try the next candidate
+        }
+
+        throw new CupriNodeException($"Could not reach the site via any address: {last?.Message ?? "no reachable address"}.");
+    }
 }

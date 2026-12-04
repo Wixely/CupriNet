@@ -190,8 +190,8 @@ On success, the receiver dials the beacons and runs the Conjunction **pinned to*
 
 ## 6.5 Summons (short link)
 
-A Summons is a short, unsigned link naming a node and where to find it. It is the link for anything too small to
-carry an Intonation, a QR code above all.
+A Summons is a short, unsigned link naming a node or a Shrine and where to find it. It is the link for anything
+too small to carry an Intonation, a QR code above all.
 
 ```
 cuprinet://summon/<base64url(summons)>
@@ -201,27 +201,44 @@ base64url is RFC 4648 §5, unpadded. The prefix is case-sensitive.
 
 | Field | Type | Notes |
 |---|---|---|
-| version | `u8` | CupriMark `summons` (currently 1), accepted pattern ([05](05-versioning.md)) |
+| version | `u8` | CupriMark `summons` (currently 2), accepted pattern ([05](05-versioning.md)) |
 | network | `string` | |
-| sigil | `bytes<len>` | 48 bytes: the node to reach |
+| kind | `u8` | `0` = a node, `1` = a Shrine. Absent in version 1, which names a node |
+| sigil | `bytes<len>` | 48 bytes: the node's Sigil, or the Shrine's Signet Sigil (its `cupri1…` address) |
 | beacons | beacon list (§6.3) | ≤ 4, encoded as the Intonation's beacon list is |
+| webrtc | `u8` lead byte | `0x00` = absent; otherwise the WebRTC endpoint block (§6.4.3) starting with its version. Absent in version 1, with no lead byte |
 
 A receiver MUST reject a Summons when:
 
-- the URL is longer than 1024 characters;
+- the URL is longer than 2048 characters;
 - its version is not accepted;
+- `kind` is neither 0 nor 1;
 - `sigil` is not 48 bytes;
 - it carries more than 4 beacons;
-- bytes follow the beacon list.
+- the WebRTC endpoint block is malformed or of a version not accepted;
+- bytes follow the last field.
 
-A Summons is not signed. A node that follows one MUST refuse it if `network` is not its own, and MUST pin the
+A Summons is not signed. Whoever follows one MUST refuse it if `network` is not its own, and MUST pin the
 Conjunction to the Sigil it names (04 §4.3.4 step 6). That pin is its only authentication: an altered Summons
-either names a different node or names addresses where that node is not found.
+either names a different Seal or names addresses where that Seal is not found. The WebRTC endpoint block is
+unsigned with the rest. A false DTLS fingerprint gets an attacker a DataChannel and nothing more, because the
+Conjunction over it fails the pin.
 
-A Summons carries no expiry, Litany, relay route, Shrine or WebRTC endpoint.
+**A node (kind 0).** Following it pairs with the node. A beacon is an address of the node, as on an Intonation.
+
+**A Shrine (kind 1).** Following it is a Pilgrimage ([10](10-shrines.md)) pinned to `sigil`. A Summons names a
+node or a Shrine and never both, so that a Shrine's link does not tie it to the node that hosts it.
+
+- A beacon's port is where Pilgrims are served over TCP at that host. Port `0` says they are not; a follower
+  MUST NOT dial it over TCP.
+- A browser dials the WebRTC endpoint at a beacon's host, on the port the endpoint block gives, and ignores
+  the beacon's own port.
+- A follower MUST NOT try to pair with a Shrine's Summons, nor visit a node's.
+
+A Summons carries no expiry, Litany or relay route.
 
 *Reference:* `src/CupriNet.Core/Summons.cs`, `src/CupriNet.Hosting/CupriNode.cs` (`Summon`,
-`ConjoinAsync(Summons, …)`).
+`ConjoinAsync(Summons, …)`), `src/CupriNet.Hosting/CupriNode.Shrine.cs` (`PilgrimageAsync(Summons, …)`).
 
 ## 6.6 PeerRecord
 

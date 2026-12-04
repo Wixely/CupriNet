@@ -251,8 +251,9 @@ either.
 ## 11.7 WebRTC (browser peers)
 
 A node MAY accept browser peers over a WebRTC DataChannel with **no signalling server**. The browser reads the
-node's WebRTC endpoint block (06 §6.4.3) from its Intonation and builds the SDP answer itself. A Summons
-(06 §6.5) carries no such block.
+node's WebRTC endpoint block (06 §6.4.3) from its Intonation, or from a Summons that carries one (06 §6.5), and
+builds the SDP answer itself. In an Intonation the block is signed; in a Summons it is not, and the Conjunction's
+pin is what authenticates the peer either way.
 
 The node's side:
 

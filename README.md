@@ -48,7 +48,8 @@ Transport (Vessel)   TCP + length-prefixed framing + stream multiplexing · ML-K
 - **Mesh-magnet links (Intonations)** — `cuprinet://intone/…`: a signed, expiring bootstrap document
   carrying a node's reachability candidates + a sample of seed peers (and, for a node that accepts browsers,
   its static WebRTC endpoint parameters). It is several kilobytes, so share it as text; for a QR code there is
-  a short link, a *Summons*, that carries only the node's fingerprint and addresses.
+  a short link, a *Summons*, that carries a fingerprint, addresses and the WebRTC parameters, and names either
+  the node or one site it hosts.
 - **NAT traversal** — LAN discovery, NAT-PMP auto port-mapping, mutual-link UDP hole punching, and a
   pure-managed reliable-UDP transport, all behind the transport-agnostic pairing seam.
 - **Tor** — optional onion transport ([CupriTor](https://github.com/Wixely/CupriTor), managed, no native

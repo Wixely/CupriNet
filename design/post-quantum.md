@@ -117,10 +117,16 @@ identities could not move side by side the way a handshake can: this was a flag 
 A key and signature together are now 7,315 bytes, where they were 96.
 
 **Links and QR codes.** A signed link (an Intonation) is several kilobytes and no longer fits a QR code. There
-is now a second, short link, the **Summons**: a network, a Sigil and up to four addresses. It is not signed.
-Whoever follows it pins the Sigil in the Conjunction, so only the node holding that Seal can answer. What it
-gives up against an Intonation is what a signature vouches for: an expiry, referrals, relay routes, a Shrine, a
-browser endpoint. Lodestar's status page and the sample put a Summons in their QR codes.
+is now a second, short link, the **Summons**: a network, a Sigil, up to four addresses and, where there is
+one, the WebRTC endpoint a browser dials. It is not signed. Whoever follows it pins the Sigil in the
+Conjunction, so only the holder of that Seal can answer. What it gives up against an Intonation is what a
+signature vouches for: an expiry, referrals, relay routes. Lodestar's status page and the sample put a Summons
+in their QR codes.
+
+A Summons names a node or a Shrine, never both. One that names a Shrine carries the site's address where the
+other carries the node's Sigil, so it is the same size, and following it is a visit pinned to that address. The
+node hosting the site is not in it: a visit never shows the node, and a link carrying both would tie them
+together for everyone who saw it.
 
 **LAN presence.** A signed announcement would be a seven-kilobyte broadcast. It is now a Sigil and a port,
 unsigned, in one small datagram. A dial pins the Sigil, so a forged announcement can waste a dial and nothing

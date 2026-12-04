@@ -218,10 +218,53 @@ public sealed partial class CupriNode : IAsyncDisposable
     /// for what it leaves out against <see cref="Intone(TimeSpan, DateTimeOffset, byte[])"/>.
     /// </summary>
     public Summons Summon(LinkTransports transports = LinkTransports.All)
-        => new() { Network = Network, Sigil = Identity.Sigil, Beacons = LinkBeacons(transports).Take(Summons.MaxBeacons).ToList() };
+        => new()
+        {
+            Network = Network,
+            Sigil = Identity.Sigil,
+            Beacons = LinkBeacons(transports).Take(Summons.MaxBeacons).ToList(),
+            // As on an Intonation: an onion-only link names no address a browser could dial.
+            WebRtc = transports == LinkTransports.OnionOnly ? null : WebRtcEndpointToAdvertise,
+        };
 
-    /// <summary>Renders <see cref="Summon"/> as its <c>cuprinet://summon/…</c> URL.</summary>
+    /// <summary>Renders <see cref="Summon(LinkTransports)"/> as its <c>cuprinet://summon/…</c> URL.</summary>
     public string SummonUri(LinkTransports transports = LinkTransports.All) => Summon(transports).ToUri();
+
+    /// <summary>
+    /// A short link to a Shrine this node hosts: the site's address and where it is served, small enough for a QR
+    /// code. It names the Shrine and <b>not this node</b>, so handing it out ties the two together no more than
+    /// the addresses in it already do. One link per site, for a node hosting several.
+    ///
+    /// <para>Each address carries the port of <see cref="ListenForPilgrims"/>, or 0 when Pilgrims are not served
+    /// over TCP; a browser needs only the host, and dials the WebRTC endpoint there. An onion address is left out:
+    /// the onion service forwards to the node's own port, which answers as the node and not as the Shrine.</para>
+    /// </summary>
+    public Summons Summon(Signet shrine, LinkTransports transports = LinkTransports.All)
+    {
+        ArgumentNullException.ThrowIfNull(shrine);
+        if (!HostsShrine(shrine))
+            throw new InvalidOperationException("This node does not host that Shrine; call HostShrine first.");
+
+        var port = ShrineEndPoint?.Port ?? 0;
+        var beacons = LinkBeacons(transports)
+            .Where(b => b.Kind != EndpointKind.Onion)
+            .Select(b => new Beacon(EndpointKind.Manual, b.Host, port))
+            .Distinct()
+            .Take(Summons.MaxBeacons)
+            .ToList();
+
+        return new Summons
+        {
+            Network = Network,
+            Kind = SummonsKind.Shrine,
+            Sigil = shrine.Sigil,
+            Beacons = beacons,
+            WebRtc = transports == LinkTransports.OnionOnly ? null : WebRtcEndpointToAdvertise,
+        };
+    }
+
+    /// <summary>Renders <see cref="Summon(Signet, LinkTransports)"/> as its <c>cuprinet://summon/…</c> URL.</summary>
+    public string SummonUri(Signet shrine, LinkTransports transports = LinkTransports.All) => Summon(shrine, transports).ToUri();
 
     private Intonation Intone(
         TimeSpan lifetime, DateTimeOffset now, LinkTransports transports, byte[]? petition, Sigil? shrineOverride)
@@ -333,6 +376,8 @@ public sealed partial class CupriNode : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(summons);
         if (summons.Network != Network)
             throw new CupriNodeException("This link is for a different network (Concordium).");
+        if (summons.Kind != SummonsKind.Node)
+            throw new CupriNodeException("This link names a site (a Shrine), not a node. Visit it with PilgrimageAsync instead of pairing.");
         return await DialAndConjoinAsync(summons.Beacons, summons.Sigil, now, cancellationToken).ConfigureAwait(false);
     }
 
