@@ -32,8 +32,43 @@ public sealed partial class CupriNode
     /// <summary>True when <paramref name="signet"/> is one of the Shrines this node serves.</summary>
     internal bool HostsShrine(Signet signet) => _shrines.Any(s => s.Signet.Sigil == signet.Sigil);
 
-    /// <summary>The first Shrine hosted — what a visitor that names no target is served.</summary>
-    private HostedShrine? PrimaryShrine => _shrines.Count > 0 ? _shrines[0] : null;
+    // The Shrine chosen as the default, if one was. Held as a Sigil so that hosting the same Signet again, which
+    // replaces the entry, does not lose the choice.
+    private Sigil? _defaultShrine;
+
+    /// <summary>
+    /// The default Shrine: what a visitor that names no target is served, and what <see cref="SummonDefault"/>
+    /// links to. It is the one chosen with <see cref="SetDefaultShrine"/>, and the first hosted until one is.
+    /// </summary>
+    private HostedShrine? PrimaryShrine =>
+        _shrines.FirstOrDefault(s => s.Signet.Sigil == _defaultShrine) ?? (_shrines.Count > 0 ? _shrines[0] : null);
+
+    /// <summary>
+    /// Makes <paramref name="shrine"/> this node's default. Without this the default is whichever Shrine was
+    /// hosted first, which is an accident of start-up order once a node hosts several.
+    /// </summary>
+    public void SetDefaultShrine(Signet shrine)
+    {
+        ArgumentNullException.ThrowIfNull(shrine);
+        if (!HostsShrine(shrine))
+            throw new InvalidOperationException("This node does not host that Shrine; call HostShrine first.");
+        _defaultShrine = shrine.Sigil;
+    }
+
+    /// <summary>
+    /// A short link to this node's default Shrine. It is <see cref="Summon(Signet, LinkTransports, string)"/> for
+    /// that Shrine and nothing less: the link names the Shrine's own address and a visit is pinned to it. So a
+    /// node hosting one thing links to it without saying which, and the link is as small as a link gets when
+    /// <paramref name="service"/> is left out.
+    /// </summary>
+    public Summons SummonDefault(LinkTransports transports = LinkTransports.All, string? service = null)
+        => Summon(
+            PrimaryShrine?.Signet ?? throw new InvalidOperationException("This node hosts no Shrine; call HostShrine first."),
+            transports, service);
+
+    /// <summary>Renders <see cref="SummonDefault"/> as its <c>cuprinet://summon/…</c> URL.</summary>
+    public string SummonDefaultUri(LinkTransports transports = LinkTransports.All, string? service = null)
+        => SummonDefault(transports, service).ToUri();
 
     /// <summary>
     /// Hosts a Shrine (an L2 site) under <paramref name="signet"/>, serving content through <paramref name="handler"/>
@@ -112,8 +147,8 @@ public sealed partial class CupriNode
     /// </summary>
     private HostedShrine? ResolveShrine(ReadOnlyMemory<byte> targetTag, byte[] handshakeHash)
     {
-        // No tag: a Pilgrim that predates multi-Shrine, or an ordinary pairing. Serve the first Shrine, which is the
-        // only one such a visitor could have meant.
+        // No tag: a Pilgrim that predates multi-Shrine, or an ordinary pairing. Serve the default Shrine, which is
+        // the only one such a visitor could have meant.
         if (targetTag.Length == 0)
             return PrimaryShrine;
 
@@ -133,7 +168,7 @@ public sealed partial class CupriNode
         return match;
     }
 
-    /// <summary>The <c>cupri1…</c> address of the Shrine this node hosts, or null if it hosts none.</summary>
+    /// <summary>The <c>cupri1…</c> address of this node's default Shrine, or null if it hosts none.</summary>
     public string? ShrineAddress => PrimaryShrine?.Signet.Address;
 
     // A Shrine gets its own listener rather than sharing the node's L1 port, because the identity to present must be
@@ -256,7 +291,7 @@ public sealed partial class CupriNode
     /// As above. With <paramref name="nodeSessions"/>, the node's own identity can be asked for as well, by the same
     /// blinded target a Shrine is asked for by. A caller that does so is not a Pilgrim: it gets the node's Seal and
     /// must then declare a session kind, and the only kind served here is a Courier one. An empty target still means
-    /// the first Shrine, so nothing changes for a Pilgrim.
+    /// the default Shrine, so nothing changes for a Pilgrim.
     /// </summary>
     private async Task AcceptPilgrimageOverVesselAsync(IVessel vessel, bool nodeSessions, CancellationToken cancellationToken)
     {

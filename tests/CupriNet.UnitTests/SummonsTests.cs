@@ -251,6 +251,48 @@ public class SummonsTests
     }
 
     [Fact]
+    public async Task ANode_LinksToItsDefault_WithoutSayingWhich_AndCanChooseIt()
+    {
+        using var cts = new CancellationTokenSource(Timeout);
+        var ct = cts.Token;
+        await using var host = await CupriNode.CreateAsync(new CupriNodeOptions { Concordium = "sites.example" }, ct);
+        await using var visitor = await CupriNode.CreateAsync(new CupriNodeOptions { Concordium = "sites.example" }, ct);
+
+        // Nothing hosted: nothing to link to.
+        Assert.Throws<InvalidOperationException>(() => host.SummonDefault());
+
+        var alpha = Signet.Generate(host.Suite);
+        var beta = Signet.Generate(host.Suite);
+        host.HostShrine(alpha, new DelegateOracleHandler(_ => OracleResponse.Text("alpha")));
+        host.HostShrine(beta, new DelegateOracleHandler(_ => OracleResponse.Text("beta")));
+        host.ListenForPilgrims();
+
+        // Until one is chosen, the default is the first hosted. The link names that Shrine's own address, and
+        // says nothing of what it serves unless asked to.
+        var first = host.SummonDefault();
+        Assert.Equal(SummonsKind.Shrine, first.Kind);
+        Assert.Equal(alpha.Sigil, first.Sigil);
+        Assert.Null(first.Service);
+        Assert.Equal(alpha.Address, host.ShrineAddress);
+
+        host.SetDefaultShrine(beta);
+        Assert.Equal(beta.Address, host.ShrineAddress);
+        Assert.True(Summons.TryParse(host.SummonDefaultUri(service: "irc"), out var chosen));
+        Assert.Equal(beta.Sigil, chosen.Sigil);
+        Assert.Equal("irc", chosen.Service);
+
+        await using (var shrine = await visitor.PilgrimageAsync(chosen, ct))
+            Assert.Equal("beta", (await shrine.ConsultAsync(OracleRequest.Get("/"), ct)).AsText());
+
+        // Hosting the same Shrine again replaces it and keeps it the default.
+        host.HostShrine(beta, new DelegateOracleHandler(_ => OracleResponse.Text("beta, again")));
+        Assert.Equal(beta.Sigil, host.SummonDefault().Sigil);
+
+        // Only something this node hosts can be its default.
+        Assert.Throws<InvalidOperationException>(() => host.SetDefaultShrine(Signet.Generate(host.Suite)));
+    }
+
+    [Fact]
     public async Task ASite_IsVisitedThroughItsSummons_WhichNamesTheSiteAndNotTheNode()
     {
         using var cts = new CancellationTokenSource(Timeout);

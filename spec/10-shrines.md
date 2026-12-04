@@ -83,7 +83,8 @@ The host:
 2. presents the matching Signet as its identity in its own binding (with no target tag);
 3. if nothing matches, sends a **refusal** (see 04) with reason `"no such Shrine at this endpoint"` and closes.
 
-If the tag is **empty**, the host presents its first-hosted ("primary") Shrine.
+If the tag is **empty**, the host presents its default Shrine: the one its operator chose, or the first hosted
+where none was chosen. Which Shrine is the default is the host's own business and is not on the wire.
 
 A host that coordinates browser peers ([12](12-courier.md)) also computes the tag for its **own node Sigil**, on its
 WebRTC entry point only. A caller whose tag matches it, and no Shrine, is not a Pilgrim: the host presents its node
