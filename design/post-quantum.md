@@ -151,6 +151,14 @@ reserves 8192 bytes of its message ceiling for the author envelope.
   key, so a Veil key refuses to seal past that. A Veil key lives for one rite and direction in one Consecration.
 - **Data at rest** is AES-256-GCM, and a stored blob begins with a format byte. A blob from before that byte is
   ChaCha20-Poly1305; it still opens, and is written back in the new format when next saved.
+- **AES is constant-time everywhere.** BouncyCastle's AES-GCM runs on the CPU's own instructions only on x86
+  (AES-NI and PCLMULQDQ). Anywhere else, which is WebAssembly and every ARM processor, it falls back to lookup
+  tables, and those leak a key through cache timing to other code on the same machine. So there the suite uses
+  its own cipher, `ConstantTimeAes256Gcm`: bitsliced AES with the S-box as a circuit, and GHASH by integer
+  multiplication, with no table and no branch on a key or on data. It leans on the machine multiplying two
+  64-bit integers in constant time, which x86-64 and ARM64 do. Both ciphers produce the same bytes, so nothing
+  is negotiated. Tested against the GCM specification's AES-256 vectors and against .NET's `AesGcm` at every
+  length up to five batches of four blocks.
 - **Hashes** are SHA-384. A value with a fixed field of 32 bytes or fewer keeps its size and takes the leading
   bytes: routing keys, handles, the Courier DTLS binding, Reliquary chunk hashes.
 
@@ -192,10 +200,11 @@ managed code, which brings ML-KEM and ML-DSA with it.
 
 ## Open
 
-1. **AES in a browser.** BouncyCastle uses AES-NI and PCLMULQDQ where the CPU exposes them. WebAssembly exposes
-   neither, so there it falls back to table-based AES and GHASH, which leak through cache timing. A browser
-   suite needs either an async AEAD seam over WebCrypto's AES-GCM, or a constant-time managed AES-GCM. ChaCha20
-   did not have this problem; it is the cost of AES in a browser.
+1. **AES without the CPU's instructions is slow.** The constant-time cipher (see *The symmetric layer*) seals
+   about 40 MB a second on a desktop CPU, a twentieth of what AES-NI does, and a short message costs about
+   16 microseconds, most of it key setup. An ARM node could use the operating system's AES-GCM, which is
+   hardware-backed and constant-time, where .NET offers it; a browser cannot, because WebCrypto is asynchronous
+   and the cipher seam is not.
 2. **Speed on a phone.** The suite runs in a browser: Nodestar's browser tests complete the handshake and verify
    the Seal in Chromium, and its WebAssembly probe times a visit's public-key work at a few milliseconds on a
    desktop CPU. Nothing has been measured on a phone.

@@ -31,7 +31,14 @@ public sealed class BouncyCastleSuite : ICryptoSuite
 
     public bool IsSecure => true;
 
-    public IAead Aead { get; } = new Aes256GcmAead();
+    // BouncyCastle's AES-GCM is constant-time only where it runs on the CPU's own instructions, and the only
+    // ones it knows are x86's AES-NI and PCLMULQDQ. Anywhere else — WebAssembly, and every ARM processor — it
+    // falls back to lookup tables, which leak the key through cache timing. So there the cipher is the managed
+    // constant-time one. Both produce the same bytes; a peer cannot tell which the other runs.
+    public IAead Aead { get; } =
+        System.Runtime.Intrinsics.X86.Aes.IsSupported && System.Runtime.Intrinsics.X86.Pclmulqdq.IsSupported
+            ? new Aes256GcmAead()
+            : new ConstantTimeAes256Gcm();
 
     public IAead ChaCha20Poly1305 { get; } = new ChaCha20Poly1305Aead();
 

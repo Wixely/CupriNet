@@ -12,7 +12,7 @@ only through a new CupriMark version of the component that uses them ([05](05-ve
 | Signature ("Seal") | composite: Ed25519, pure (RFC 8032, no context, no prehash), together with ML-DSA-87 (FIPS 204), pure, empty context, hedged | private key 64 · public key 2624 · signature 4691 (§2.1.1) | `src/CupriNet.Alembic.BouncyCastle/BouncyCastleSuite.cs` (`Ed25519MLDsa87Seal`); `ISealScheme` in `src/CupriNet.Alembic/CryptoPrimitives.cs` |
 | Key encapsulation (Conjunction) | ML-KEM-1024 (FIPS 203) | encapsulation key 1568 · ciphertext 1568 · shared secret 32 | `BouncyCastleSuite.cs` (`MLKem1024`) |
 | Key agreement (Conjunction) | X25519 (RFC 7748) | private 32 · public 32 · shared 32 | `BouncyCastleSuite.cs` (`X25519KeyAgreement`) |
-| AEAD | AES-256-GCM (SP 800-38D) | key 32 · nonce 12 · tag 16; output = ciphertext ‖ tag | `BouncyCastleSuite.cs` (`Aes256GcmAead`) |
+| AEAD | AES-256-GCM (SP 800-38D) | key 32 · nonce 12 · tag 16; output = ciphertext ‖ tag | `BouncyCastleSuite.cs` (`Aes256GcmAead`); `ConstantTimeAes256Gcm.cs` where the CPU has no AES-NI |
 | Hash | SHA-384; SHA-512 in the Conjunction handshake | 48 / 64 | `src/CupriNet.Alembic/BclPrimitives.cs` |
 | Short hash | the leading bytes of SHA-384, where a value has a fixed field of 32 bytes or fewer | 32 or fewer | `src/CupriNet.Abstractions/ShortDigest.cs` (the 32-byte form) |
 | MAC | HMAC-SHA-384 (the Toll cookie, which keeps the first 16 bytes) | 48 | `src/CupriNet.Conjunction/Toll.cs` |
