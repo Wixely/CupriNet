@@ -16,7 +16,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  DOTNET_VERSION: '10.0.x'
+  # Both: the .NET 11 SDK builds every target, and the .NET 10 runtime is what the net10.0 tests and the
+  # executables run on.
+  DOTNET_VERSION: |
+    10.0.x
+    11.0.x
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 'true'
@@ -100,7 +104,7 @@ jobs:
           --api-key "${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}"
           --skip-duplicate
       - name: Publish managed library binaries
-        run: dotnet publish src/CupriNet.Hosting/CupriNet.Hosting.csproj -c Release -p:Version=${{ steps.ver.outputs.version }} -o artifacts/lib
+        run: dotnet publish src/CupriNet.Hosting/CupriNet.Hosting.csproj -c Release -f net10.0 -p:Version=${{ steps.ver.outputs.version }} -o artifacts/lib
       - uses: actions/upload-artifact@v4
         with:
           name: nuget-packages

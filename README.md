@@ -1,6 +1,6 @@
 # CupriNet
 
-**A 100% managed, decentralized, pseudonymous peer-to-peer networking library for .NET 10.**
+**A 100% managed, decentralized, pseudonymous peer-to-peer networking library for .NET 10 and .NET 11.**
 
 CupriNet is a from-scratch overlay network + secure channel stack written in pure C# — no native
 dependencies, no OS TLS, no QUIC. Nodes find each other and route metadata under pseudonymous identities,
@@ -135,7 +135,7 @@ var page = await shrine.ConsultAsync(OracleRequest.Get("/index.html"), ct);
 
 ## Building
 
-Requires the **.NET 10 SDK** and access to the **[Wixely GitHub Packages](https://github.com/Wixely)** feed
+Requires the **.NET 11 SDK** (it builds for both .NET 10 and .NET 11; the executables run on .NET 10) and access to the **[Wixely GitHub Packages](https://github.com/Wixely)** feed
 (a GitHub token with `read:packages`; see [`nuget.config`](nuget.config)). The core depends on
 [CupriMark](https://github.com/Wixely/CupriMark) (version negotiation); the Tor bits on
 [CupriTor](https://github.com/Wixely/CupriTor) and the WebRTC bits on

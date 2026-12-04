@@ -4,4 +4,14 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
   </PropertyGroup>
+
+  <!--
+    Every library builds for .NET 10 (the LTS) and .NET 11, and its package carries both. The root sets one
+    TargetFramework for the executables, which run on .NET 10; it is cleared here because a project with both
+    set builds only the one.
+  -->
+  <PropertyGroup>
+    <TargetFramework />
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+  </PropertyGroup>
 </Project>
