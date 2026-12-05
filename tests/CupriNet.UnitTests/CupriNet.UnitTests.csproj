@@ -5,6 +5,9 @@
     <!-- The suite runs once on each runtime the libraries are built for. -->
     <TargetFramework />
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <!-- One runtime after the other, not both at once: many tests run real nodes over loopback against timeouts,
+         and two suites side by side on a two-core runner starve each other into failures that mean nothing. -->
+    <TestTfmsInParallel>false</TestTfmsInParallel>
   </PropertyGroup>
 
   <ItemGroup>
